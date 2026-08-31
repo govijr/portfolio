@@ -1,0 +1,252 @@
+.scene {
+  --progress: 0;
+  --velocity: 0;
+  --drag-activity: 0;
+  --drag-light: 0;
+  --caustic-x: 0px;
+  --caustic-y: 0px;
+  position: relative;
+  min-height: 100svh;
+  height: 100svh;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.98) 0 17%, transparent 52%),
+    linear-gradient(180deg, #f8f8f7 0%, #f2f2f0 100%);
+  color: #17191d;
+}
+
+.atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 97%, rgba(104, 151, 197, 0.10), transparent 34%),
+    radial-gradient(ellipse at 18% 62%, rgba(255, 255, 255, 0.55), transparent 33%),
+    radial-gradient(ellipse at 86% 34%, rgba(255, 255, 255, 0.46), transparent 30%);
+}
+
+.headline {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  z-index: 1;
+  width: min(100% - 32px, 720px);
+  text-align: center;
+  transform: translate3d(-50%, calc(var(--progress) * -14px), 0);
+  filter: blur(calc(var(--progress) * 10px));
+  opacity: clamp(0, calc(1 - var(--progress) * 1.3), 1);
+  pointer-events: none;
+}
+
+.eyebrow {
+  margin: 0 0 18px;
+  color: rgba(22, 27, 34, 0.34);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.24em;
+}
+
+.headline h1 {
+  display: grid;
+  gap: 0.04em;
+  margin: 0;
+  color: #181a1e;
+  font-size: clamp(34px, 5.4vw, 76px);
+  font-weight: 620;
+  letter-spacing: -0.065em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.orbButton {
+  --orb-size: 420px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transform: translate3d(0, 0, 0);
+  filter:
+    drop-shadow(0 28px 34px rgba(39, 48, 60, 0.12))
+    drop-shadow(0 6px 12px rgba(39, 48, 60, 0.075));
+  will-change: left, top, width, height, filter;
+}
+
+.orbButton:hover {
+  filter:
+    drop-shadow(0 32px 40px rgba(39, 48, 60, 0.14))
+    drop-shadow(0 8px 14px rgba(39, 48, 60, 0.085));
+}
+
+.orbButton:focus-visible {
+  outline: 2px solid rgba(96, 181, 240, 0.32);
+  outline-offset: 8px;
+}
+
+.orbButton[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.fallbackOrb,
+.refractiveSurface,
+.canvas,
+.specular {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.fallbackOrb {
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 42% 24%, rgba(255, 255, 255, 0.28) 0 11%, rgba(255, 255, 255, 0.12) 31%, transparent 53%),
+    radial-gradient(ellipse at 50% 53%, rgba(231, 247, 255, 0.16) 0 26%, rgba(120, 192, 255, 0.08) 43%, transparent 65%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.16) 0 56%, rgba(231, 245, 255, 0.12) 74%, rgba(175, 223, 255, 0.10) 88%, rgba(231, 233, 255, 0.08) 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.48),
+    inset 0 -24px 32px rgba(104, 172, 219, 0.05),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.40);
+}
+
+.fallbackOrb::before {
+  content: "";
+  position: absolute;
+  top: 38%;
+  left: -7%;
+  width: 114%;
+  height: 26%;
+  border-radius: 50%;
+  border-top: 30px solid rgba(0, 213, 255, 0.52);
+  border-bottom: 20px solid rgba(28, 63, 255, 0.45);
+  filter: blur(9px);
+  opacity: calc(var(--drag-light) * 0.72);
+  transform: translate3d(var(--caustic-x), var(--caustic-y), 0) rotate(-1deg);
+}
+
+.fallbackOrb::after {
+  content: "";
+  position: absolute;
+  inset: 3%;
+  border-radius: inherit;
+  border: 1px solid rgba(104, 215, 255, 0.35);
+  box-shadow:
+    inset 18px 20px 26px rgba(255, 255, 255, 0.30),
+    inset -10px -22px 30px rgba(81, 118, 255, 0.06);
+}
+
+.orbButton[data-renderer="webgl"] .fallbackOrb {
+  background: transparent;
+  box-shadow: none;
+}
+
+.orbButton[data-renderer="webgl"] .fallbackOrb::before,
+.orbButton[data-renderer="webgl"] .fallbackOrb::after {
+  display: none;
+}
+
+.refractiveSurface {
+  z-index: 2;
+  border: 1px solid rgba(186, 186, 186, 0.22);
+  background:
+    radial-gradient(ellipse at 28% 16%, rgba(255, 255, 255, 0.96) 0 3%, rgba(255, 255, 255, 0.48) 10%, transparent 28%),
+    radial-gradient(ellipse at 48% 34%, rgba(255, 255, 255, 0.48), transparent 58%),
+    radial-gradient(circle at 48% 44%, rgba(255, 255, 255, 0.54) 0 44%, rgba(252, 252, 252, 0.42) 66%, rgba(229, 229, 229, 0.14) 88%, rgba(255, 255, 255, 0.44) 100%);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -22px 34px rgba(176, 176, 176, 0.10),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.78),
+    0 0 0 1px rgba(180, 180, 180, 0.12),
+    0 16px 30px rgba(39, 48, 60, 0.085);
+  backdrop-filter: blur(2.5px) saturate(1.08) brightness(1.04);
+  -webkit-backdrop-filter: blur(2.5px) saturate(1.08) brightness(1.04);
+}
+
+.canvas {
+  z-index: 1;
+  display: block;
+  opacity: 0;
+  filter: saturate(1.28) contrast(1.04);
+  transition: opacity 220ms ease;
+}
+
+.canvas[data-ready="true"] {
+  opacity: 1;
+}
+
+.specular {
+  z-index: 4;
+  background:
+    radial-gradient(ellipse at 25% 14%, rgba(255, 255, 255, 0.98) 0 2.8%, rgba(255, 255, 255, 0.68) 5%, rgba(255, 255, 255, 0.12) 12%, transparent 24%),
+    radial-gradient(ellipse at 38% 24%, rgba(255, 255, 255, 0.36), transparent 30%);
+  mix-blend-mode: screen;
+}
+
+.orbHint {
+  position: absolute;
+  right: 0;
+  bottom: 10%;
+  left: 0;
+  z-index: 5;
+  color: rgba(24, 30, 37, calc(0.20 + var(--progress) * 0.42));
+  font-size: clamp(13px, 1.4vw, 18px);
+  font-weight: 520;
+  letter-spacing: -0.025em;
+  text-align: center;
+  opacity: clamp(0, calc(1 - var(--progress) * 2), 1);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  transform: translateY(calc(var(--progress) * 8px));
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .headline {
+    top: 32%;
+  }
+
+  .eyebrow {
+    margin-bottom: 14px;
+    font-size: 9px;
+  }
+
+  .headline h1 {
+    font-size: clamp(34px, 9.5vw, 52px);
+  }
+
+  .orbHint {
+    bottom: 9%;
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headline,
+  .orbHint,
+  .canvas {
+    transition: none;
+  }
+}

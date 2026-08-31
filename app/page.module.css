@@ -1,0 +1,84 @@
+.page {
+  min-height: 100svh;
+  background: #f7f6f4;
+}
+
+.tabs {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid rgba(21, 25, 32, 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow:
+    0 14px 34px rgba(22, 29, 38, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  transform: translateX(-50%);
+}
+
+.tab {
+  min-height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  color: rgba(21, 25, 32, 0.54);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.tab:hover {
+  color: rgba(21, 25, 32, 0.82);
+  background: rgba(255, 255, 255, 0.64);
+}
+
+.activeTab {
+  color: #ffffff;
+  background: #17191d;
+  box-shadow:
+    0 4px 12px rgba(23, 25, 29, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.activeTab:hover {
+  color: #ffffff;
+  background: #17191d;
+}
+
+.tab:focus-visible {
+  outline: 2px solid rgba(40, 124, 255, 0.72);
+  outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  .tabs {
+    top: 10px;
+    width: calc(100% - 24px);
+    justify-content: center;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
+}

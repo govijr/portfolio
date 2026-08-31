@@ -1,0 +1,135 @@
+.wrap {
+  position: relative;
+  width: 100%;
+  min-height: 760px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #ffffff;
+  padding: 40px 16px 120px;
+}
+
+.header {
+  position: relative;
+  z-index: 2;
+  max-width: 560px;
+  margin: 0 auto 18px;
+  text-align: center;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 560;
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+  color: #151515;
+  text-wrap: balance;
+}
+
+.header p {
+  margin: 10px auto 0;
+  max-width: 44ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(21, 21, 21, 0.56);
+  text-wrap: balance;
+}
+
+.canvas {
+  position: relative;
+  width: min(1120px, 96vw);
+  height: 640px;
+  margin: 12px auto 0;
+}
+
+.orbItem {
+  position: absolute;
+  /* position via inline top/left + translate */
+  will-change: transform;
+  animation: float var(--dur, 6s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+.orbItem:hover {
+  z-index: 5;
+  animation-play-state: paused;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateY(-10px) rotate(0.6deg);
+  }
+}
+
+.addOrb {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  z-index: 6;
+}
+
+.addOrbInner {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 1px solid rgba(21, 21, 21, 0.08);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.96), transparent 28%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.96), rgba(245, 248, 251, 0.9) 62%, rgba(235, 240, 245, 0.9) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 12px 28px rgba(24, 33, 42, 0.1),
+    0 2px 8px rgba(24, 33, 42, 0.08);
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  font-weight: 300;
+  color: #151515;
+  cursor: pointer;
+  transition:
+    transform 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.addOrbInner:hover {
+  transform: scale(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 16px 36px rgba(24, 33, 42, 0.14),
+    0 4px 12px rgba(24, 33, 42, 0.1);
+}
+
+.addOrb::before {
+  display: none;
+}
+
+.gridFallback {
+  display: none;
+  width: min(1120px, 96vw);
+  margin: 18px auto 0;
+  gap: 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+
+@media (max-width: 860px) {
+  .canvas {
+    display: none;
+  }
+  .gridFallback {
+    display: flex;
+  }
+  .wrap {
+    min-height: auto;
+    padding-bottom: 56px;
+  }
+  .addOrb {
+    display: none;
+  }
+}
