@@ -18,6 +18,8 @@ export type OrbProps = {
   intensity?: number;
   /** Kept for the gallery API; the full renderer lives in the study tab. */
   withLiquid?: boolean;
+  /** Start loading the image immediately for above-the-fold compositions. */
+  eager?: boolean;
   className?: string;
   style?: CSSProperties;
   onClick?: () => void;
@@ -54,6 +56,7 @@ export default function Orb({
   size,
   gradient,
   colors,
+  eager = false,
   className,
   style,
   onClick,
@@ -130,7 +133,7 @@ export default function Orb({
             alt={alt}
             className={styles.mediaImage}
             draggable={false}
-            loading="lazy"
+            loading={eager ? "eager" : "lazy"}
             decoding="async"
             referrerPolicy="no-referrer"
             onError={hideBrokenImage}
@@ -142,7 +145,7 @@ export default function Orb({
               alt=""
               className={`${styles.chromaticChannel} ${styles.chromaticR}`}
               draggable={false}
-              loading="lazy"
+              loading={eager ? "eager" : "lazy"}
               decoding="async"
               referrerPolicy="no-referrer"
               onError={hideBrokenImage}
@@ -153,7 +156,7 @@ export default function Orb({
               alt=""
               className={`${styles.chromaticChannel} ${styles.chromaticB}`}
               draggable={false}
-              loading="lazy"
+              loading={eager ? "eager" : "lazy"}
               decoding="async"
               referrerPolicy="no-referrer"
               onError={hideBrokenImage}
@@ -164,7 +167,7 @@ export default function Orb({
               alt=""
               className={`${styles.chromaticChannel} ${styles.chromaticG}`}
               draggable={false}
-              loading="lazy"
+              loading={eager ? "eager" : "lazy"}
               decoding="async"
               referrerPolicy="no-referrer"
               onError={hideBrokenImage}

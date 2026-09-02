@@ -3,7 +3,7 @@
 import Orb from "./Orb";
 import styles from "./OrbGallery.module.css";
 
-type DemoOrb = {
+export type DemoOrb = {
   src: string;
   alt: string;
   size: number;
@@ -17,7 +17,7 @@ type DemoOrb = {
 };
 
 // curated set mimicking the screenshot - mix of sizes + gradients
-const ORBS: DemoOrb[] = [
+export const ORBS: DemoOrb[] = [
   {
     src: "https://wabi.ai/_renderer/assets/app-wiki-weekly__theme-inner-glow-DGouREFh.webp",
     alt: "Crystal geode",

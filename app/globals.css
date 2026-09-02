@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #151515;
+  --background: #fdfdfc;
+  --foreground: #17191d;
 }
 
 @theme inline {
@@ -23,15 +23,20 @@ body {
 
 @font-face {
   font-family: "grug";
-  src: url("./assets/GrugHand-Regular.ttf");
+  src: url("./assets/GrugHand-Medium.ttf");
+}
+
+@font-face {
+  font-family: "sf";
+  src: url("./assets/SF-Pro-Display-Medium.otf");
 }
 
 body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  /* font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif; */
-  font-family: "grug", sans-serif;
+  /* font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; */
+  font-family: "sf", sans-serif;
   overflow-x: hidden;
   overflow-y: auto;
   color-scheme: light;

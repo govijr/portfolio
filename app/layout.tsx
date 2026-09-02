@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Govi — Liquid Glass Study",
-  description: "An interactive liquid-glass orb experiment.",
+  title: "Govi — full-stack, unfortunately",
+  description: "Govi builds things on computers and occasionally ships them.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
