@@ -1235,10 +1235,10 @@ export default function LiquidGlassOrb({
       aria-label="Interactive liquid glass orb hero"
     >
       <div className={styles.atmosphere} aria-hidden="true" />
-      <header className={styles.headline} aria-hidden={anchored}>
+      <header className="text-7xl tracking-tighter text-center" aria-hidden={anchored}>
         <h1>
-          <span>A new era of</span>
-          <span>software is here.</span>
+          <span>GOVI</span>
+          {/* <span>software is here.</span> */}
         </h1>
       </header>
       <RadiatingOrbField
