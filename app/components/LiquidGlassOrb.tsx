@@ -1237,7 +1237,7 @@ export default function LiquidGlassOrb({
       <div className={styles.atmosphere} aria-hidden="true" />
       <header className={styles.headline} aria-hidden={anchored}>
         <h1>
-          <span>Hi I’m Govi, I build things.</span>
+          <span>Hi, I’m Govi <br/> I build things.</span>
         </h1>
       </header>
       <RadiatingOrbField
