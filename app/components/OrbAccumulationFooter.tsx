@@ -569,36 +569,7 @@ export default function OrbAccumulationFooter() {
 
   return (
     <footer className={styles.footer} aria-label="Collected orb footer">
-      <div className={styles.footerPanel}>
-        <div className={styles.footerTopRow}>
-          <span className={styles.footerWordmark}>govi<span aria-hidden="true">.</span></span>
-          <button
-            className={styles.footerTopButton}
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          >
-            back to top <span aria-hidden="true">↗</span>
-          </button>
-        </div>
-
-        <div className={styles.footerCopy}>
-          <p className={styles.footerKicker}>everything ends up somewhere.</p>
-          <p className={styles.footerDescription}>
-            the orbs from the top found their way down here. pick one up, drag it around, and throw it into the pile.
-          </p>
-        </div>
-
-        <div className={styles.footerBottomRow}>
-          <nav className={styles.footerLinks} aria-label="Footer links">
-            <a href="mailto:hello@example.com">email</a>
-            <span aria-hidden="true">·</span>
-            <a href="https://x.com/your-handle">x</a>
-            <span aria-hidden="true">·</span>
-            <a href="https://github.com/your-handle">github</a>
-          </nav>
-          <span className={styles.footerMeta}>full-stack, unfortunately</span>
-        </div>
-      </div>
+      
 
       <div
         ref={fieldRef}
@@ -607,7 +578,6 @@ export default function OrbAccumulationFooter() {
         data-drop-state="ready"
         data-orb-count={BUBBLES.length}
       >
-        <p className={styles.playgroundHint}>drag the pile around</p>
         <div className={styles.orbPile}>
           {ACCUMULATION_BUBBLES.map((bubble, index) => {
             const source = SCENE_SOURCES[bubble.source % SCENE_SOURCES.length];
