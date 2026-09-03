@@ -10,6 +10,7 @@ type RadiatingOrbFieldProps = {
   active: boolean;
   anchorRef: RefObject<HTMLButtonElement | null>;
   sceneCanvasRef: RefObject<HTMLCanvasElement | null>;
+  sceneCaptureRef: RefObject<HTMLCanvasElement | null>;
 };
 
 type BubbleTone =
@@ -66,7 +67,7 @@ type BubbleRenderer = {
   render: (particles: ParticleState[], geometry: FieldGeometry, time: number) => void;
 };
 
-const SCENE_SOURCES = [
+export const SCENE_SOURCES = [
   ...ORBS.map(({ src }) => src),
   "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=600&auto=format&fit=crop&q=85",
   "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=600&auto=format&fit=crop&q=85",
@@ -240,7 +241,7 @@ const BUBBLE_TONES: Record<BubbleTone, { a: [number, number, number]; b: [number
 // Keep the stream art-directed vertically, but let its lanes breathe across
 // the full field so the bubbles read as a wide constellation rather than a
 // compressed column.
-const BUBBLES: BubbleConfig[] = [
+export const BUBBLES: BubbleConfig[] = [
   // Cropped crown and dense upper bouquet.
   { source: 20, x: 12, y: 1, size: 82, depth: 2, tone: "ink", zoom: 1.22, focusX: 46, focusY: 50, driftX: -5, driftY: 7, duration: 13.8, delay: 0.02, rotate: -8 },
   { source: 0, x: 25, y: 6, size: 106, depth: 8, tone: "ember", zoom: 1.42, focusX: 50, focusY: 48, driftX: 6, driftY: -8, duration: 15.2, delay: 0.06, rotate: 4 },
@@ -633,6 +634,7 @@ export default function RadiatingOrbField({
   active,
   anchorRef,
   sceneCanvasRef,
+  sceneCaptureRef,
 }: RadiatingOrbFieldProps) {
   const fieldRef = useRef<HTMLDivElement>(null);
   const slotsRef = useRef<Array<HTMLDivElement | null>>([]);
@@ -643,6 +645,7 @@ export default function RadiatingOrbField({
   useEffect(() => {
     const field = fieldRef.current;
     const canvas = sceneCanvasRef.current;
+    const captureCanvas = sceneCaptureRef.current;
     const anchor = anchorRef.current;
     if (!field || !canvas || !anchor) return;
 
@@ -668,6 +671,7 @@ export default function RadiatingOrbField({
     // canvas context with the shader pass.
     const bubbleRenderer = createBubbleRenderer(canvas);
     const context = bubbleRenderer ? null : canvas.getContext("2d", { alpha: true });
+    const captureContext = captureCanvas?.getContext("2d", { alpha: true }) ?? null;
     if (!bubbleRenderer && !context) return;
     field.dataset.renderer = bubbleRenderer ? "webgl" : "fallback";
 
@@ -729,22 +733,24 @@ export default function RadiatingOrbField({
       field.dataset.cycles = String(totalCycles);
     };
 
-    const drawSceneTexture = () => {
-      if (!context) return;
+    const drawSceneTexture = (
+      targetCanvas: HTMLCanvasElement,
+      targetContext: CanvasRenderingContext2D,
+    ) => {
       // The scene canvas is only sampled through a ~160px hero lens. Keeping
       // this texture at CSS-pixel resolution avoids a needless high-DPI upload
       // on every animation frame without changing the visible refraction.
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 1);
       const width = Math.max(1, Math.round(geometry.width * pixelRatio));
       const height = Math.max(1, Math.round(geometry.height * pixelRatio));
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
+      if (targetCanvas.width !== width || targetCanvas.height !== height) {
+        targetCanvas.width = width;
+        targetCanvas.height = height;
       }
 
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      context.clearRect(0, 0, geometry.width, geometry.height);
-      context.filter = "saturate(1.55) contrast(1.2)";
+      targetContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      targetContext.clearRect(0, 0, geometry.width, geometry.height);
+      targetContext.filter = "saturate(1.55) contrast(1.2)";
 
       [...particles]
         .sort((first, second) => first.radius - second.radius)
@@ -761,12 +767,12 @@ export default function RadiatingOrbField({
           const fadeIn = smoothstep(0, 0.58, particle.age);
           const growIn = 0.36 + smoothstep(0, 0.92, particle.age) * 0.64;
           const renderedRadius = particle.radius * growIn;
-          context.save();
-          context.globalAlpha = fadeIn;
-          context.beginPath();
-          context.arc(particle.x, particle.y, renderedRadius, 0, Math.PI * 2);
-          context.clip();
-          context.drawImage(
+          targetContext.save();
+          targetContext.globalAlpha = fadeIn;
+          targetContext.beginPath();
+          targetContext.arc(particle.x, particle.y, renderedRadius, 0, Math.PI * 2);
+          targetContext.clip();
+          targetContext.drawImage(
             image,
             crop.x,
             crop.y,
@@ -777,11 +783,52 @@ export default function RadiatingOrbField({
             renderedRadius * 2,
             renderedRadius * 2,
           );
-          context.restore();
+          targetContext.restore();
         });
 
-      context.filter = "none";
-      canvas.dataset.ready = "true";
+      // The primary orb reads this hidden copy as its environment. A very
+      // soft, slightly enlarged pass gives the lens a real light footprint to
+      // gather across its lower curvature without changing the visible bubble
+      // silhouettes or introducing authored color bands.
+      if (targetCanvas === captureCanvas) {
+        targetContext.filter = "blur(8px)";
+        [...particles]
+          .sort((first, second) => first.radius - second.radius)
+          .forEach((particle) => {
+            if (particle.age < 0) return;
+
+            const index = particles.indexOf(particle);
+            const image = slots[index]?.querySelector("img");
+            if (!(image instanceof HTMLImageElement) || !image.complete || image.naturalWidth <= 0) {
+              return;
+            }
+
+            const crop = coverCrop(image);
+            const fadeIn = smoothstep(0, 0.58, particle.age);
+            const growIn = 0.36 + smoothstep(0, 0.92, particle.age) * 0.64;
+            const haloRadius = particle.radius * growIn * 1.34;
+            targetContext.save();
+            targetContext.globalAlpha = fadeIn * 0.16;
+            targetContext.beginPath();
+            targetContext.arc(particle.x, particle.y, haloRadius, 0, Math.PI * 2);
+            targetContext.clip();
+            targetContext.drawImage(
+              image,
+              crop.x,
+              crop.y,
+              crop.size,
+              crop.size,
+              particle.x - haloRadius,
+              particle.y - haloRadius,
+              haloRadius * 2,
+              haloRadius * 2,
+            );
+            targetContext.restore();
+          });
+      }
+
+      targetContext.filter = "none";
+      targetCanvas.dataset.ready = "true";
     };
 
     const renderParticles = (time: number) => {
@@ -813,8 +860,11 @@ export default function RadiatingOrbField({
 
       if (bubbleRenderer) {
         bubbleRenderer.render(particles, geometry, time);
-      } else {
-        drawSceneTexture();
+      } else if (context) {
+        drawSceneTexture(canvas, context);
+      }
+      if (captureCanvas && captureContext) {
+        drawSceneTexture(captureCanvas, captureContext);
       }
     };
 
@@ -918,7 +968,7 @@ export default function RadiatingOrbField({
       // a later active pass overwrites it on the next animation frame.
       bubbleRenderer?.destroy();
     };
-  }, [active, anchorRef, sceneCanvasRef]);
+  }, [active, anchorRef, sceneCanvasRef, sceneCaptureRef]);
 
   return (
     <div
@@ -932,6 +982,12 @@ export default function RadiatingOrbField({
         ref={sceneCanvasRef}
         className={styles.sceneTexture}
         data-ready="false"
+      />
+      <canvas
+        ref={sceneCaptureRef}
+        className={styles.sceneCapture}
+        data-ready="false"
+        aria-hidden="true"
       />
       <div className={styles.bouquet}>
         {BUBBLES.map((bubble, index) => (

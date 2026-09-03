@@ -25,6 +25,20 @@
   filter: saturate(1.02) contrast(1.04);
 }
 
+/* A CPU-composited copy gives the primary lens a stable live environment
+   texture even when the visible bubble field is rendered by a separate
+   WebGL context. It never participates in layout or pointer hit testing. */
+.sceneCapture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .bouquet {
   position: absolute;
   inset: 0;

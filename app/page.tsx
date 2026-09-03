@@ -1,4 +1,5 @@
 import PortfolioExperience from "./components/PortfolioExperience";
+import OrbAccumulationFooter from "./components/OrbAccumulationFooter";
 import styles from "./page.module.css";
 
 export default function Home() {
@@ -82,6 +83,7 @@ export default function Home() {
             <a className={`${styles.link} ${styles.linkLavender}`} href="https://github.com/your-handle">github</a>
           </p>
         </article>
+        <OrbAccumulationFooter />
       </main>
     </PortfolioExperience>
   );

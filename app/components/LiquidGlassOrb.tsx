@@ -344,24 +344,55 @@ void main() {
   // rainbow circumference for the dispersion to hide behind.
   float curvature = smoothstep(0.34, 0.985, radius);
   float lowerTurn = smoothstep(0.18, 0.90, point.y);
-  float bendAmount = 0.035 + curvature * 0.19 + fresnel * 0.18;
+  // The lower third is a thicker turn of glass than the upper face. Keep the
+  // center quiet, but let the sphere normal pull the scene farther through
+  // the lower curvature so neighboring bubbles read as embedded reflections.
+  float lowerGlass = smoothstep(0.18, 0.82, point.y)
+    * (0.56 + curvature * 0.44);
+  float lowerRightShape = 1.0 - smoothstep(
+    0.24,
+    1.08,
+    length((point - vec2(0.42, 0.38)) / vec2(0.68, 0.60))
+  );
+  float lowerRight = clamp(
+    lowerGlass * lowerRightShape * (0.94 + curvature * 0.26),
+    0.0,
+    1.0
+  );
+  float bendAmount = 0.045
+    + curvature * 0.25
+    + fresnel * 0.21
+    + lowerGlass * 0.10;
   vec2 bendNormal = vec2(
     radialNormal.x,
-    radialNormal.y * (1.0 + curvature * 0.18)
+    radialNormal.y * (1.0 + curvature * 0.22 + lowerGlass * 0.12)
   );
   vec2 lensPoint = point - bendNormal * bendAmount;
-  lensPoint *= 1.0 - curvature * 0.065;
+  // A small global compression magnifies the center; edge compression is
+  // deliberately stronger and asymmetric in the lower body.
+  lensPoint *= 0.975 - curvature * 0.090 - lowerGlass * 0.025;
   // The hero sits below the bouquet, so the lower glass turn reaches back
   // toward the nearby bubbles instead of sampling the empty page below it.
-  lensPoint.y -= lowerTurn * curvature * 0.56;
-  vec2 lowerSceneReach = vec2(0.0, -lowerTurn * curvature * 0.78);
-  vec2 scenePoint = lensPoint + lowerSceneReach;
+  lensPoint.y -= lowerTurn * curvature * 0.70;
+  vec2 lowerSceneReach = vec2(
+    lowerRight * 0.035,
+    -lowerTurn * curvature * 0.98 - lowerGlass * 0.065
+  );
+  vec2 livingWarp = vec2(
+    sin(point.y * 5.2 + u_time * 0.18),
+    cos(point.x * 4.6 - u_time * 0.14)
+  ) * (0.014 + lowerGlass * 0.052);
+  vec2 scenePoint = lensPoint + lowerSceneReach + livingWarp;
   float dispersionNoise = 0.76
     + 0.30 * (0.5 + 0.5 * sin(atan(point.y, point.x) * 3.5 + u_time * 0.19))
     + (fbm(point * 3.1 + vec2(u_time * 0.05, -u_time * 0.04)) - 0.5) * 0.16;
-  vec2 sceneDispersion = radialNormal
-    * (0.65 + curvature * 4.8 + fresnel * 9.5 + movement * 11.0)
+  vec2 dispersionAxis = normalize(radialNormal + vec2(0.16, -0.28) * lowerGlass);
+  vec2 sceneDispersion = dispersionAxis
+    * (0.65 + curvature * 5.6 + fresnel * 10.0 + lowerGlass * 8.0 + movement * 11.0)
     * dispersionNoise;
+  // The lower-right side gets a small lateral wavelength split instead of a
+  // continuous ring. It follows the same warped scene footprint below.
+  sceneDispersion += vec2(lowerRight * 5.0, -lowerGlass * 2.0);
   vec4 sceneRed = sampleScene(scenePoint, -sceneDispersion);
   vec4 sceneGreen = sampleScene(scenePoint, vec2(0.0));
   vec4 sceneBlue = sampleScene(scenePoint, sceneDispersion);
@@ -402,10 +433,135 @@ void main() {
   if (oppositeScore > bestSceneScore) {
     refractedScene = oppositeScene;
     sceneCoverage = oppositeCoverage;
+    bestSceneScore = oppositeScore;
+  }
+
+  // Gather a broad, irregular reflection from the live bubble canvas. The
+  // local offsets bend the image into the sphere while the channel offsets
+  // create dispersion inside the blob itself. No authored rainbow geometry is
+  // involved: every colored pixel here is sampled from the nearby scene.
+  vec2 blobWarp = vec2(-0.12, -0.84)
+    + point * vec2(0.24, 0.18)
+    + scenePoint * (0.16 + lowerGlass * 0.06)
+    + vec2(
+      sin(point.y * 6.0 + u_time * 0.16),
+      cos(point.x * 5.0 - u_time * 0.13)
+    ) * (0.018 + lowerGlass * 0.052);
+  vec2 blobDispersion = sceneDispersion * (1.08 + lowerRight * 0.34)
+    + vec2(3.2 + lowerRight * 6.0, -2.4 - lowerGlass * 2.0);
+  vec4 blobRed = sampleScene(
+    blobWarp + vec2(-0.07, 0.025) * lowerGlass,
+    -blobDispersion * 1.26
+  );
+  vec4 blobGreen = sampleScene(
+    blobWarp + vec2(0.015, -0.01) * lowerGlass,
+    vec2(0.0)
+  );
+  vec4 blobBlue = sampleScene(
+    blobWarp + vec2(0.09, -0.035) * lowerGlass,
+    blobDispersion * 0.86
+  );
+  vec3 lowerBlobScene = vec3(blobRed.r, blobGreen.g, blobBlue.b);
+  float lowerBlobCoverage = max(blobRed.a, max(blobGreen.a, blobBlue.a));
+  float lowerBlobScore = sceneChromaScore(lowerBlobScene, lowerBlobCoverage);
+  // A second footprint catches a neighboring bubble when the first one lands
+  // between pixels, keeping the reflection broad and organic while it drifts.
+  vec2 blobAltPoint = blobWarp + vec2(-0.13, -0.30) * lowerGlass;
+  vec4 blobAltRed = sampleScene(blobAltPoint, -blobDispersion * 0.82);
+  vec4 blobAltGreen = sampleScene(blobAltPoint, vec2(0.0));
+  vec4 blobAltBlue = sampleScene(blobAltPoint, blobDispersion * 0.64);
+  vec3 blobAltScene = vec3(blobAltRed.r, blobAltGreen.g, blobAltBlue.b);
+  float blobAltCoverage = max(blobAltRed.a, max(blobAltGreen.a, blobAltBlue.a));
+  float blobAltScore = sceneChromaScore(blobAltScene, blobAltCoverage);
+  if (blobAltScore > lowerBlobScore) {
+    lowerBlobScene = blobAltScene;
+    lowerBlobCoverage = blobAltCoverage;
+    lowerBlobScore = blobAltScore;
+  }
+  // Far and side footprints keep the lower-right reflection from disappearing
+  // when the moving bouquet leaves a small transparent gap at the primary
+  // footprint. The winning sample still comes from the live scene texture.
+  vec2 blobFarPoint = scenePoint
+    + vec2(
+      0.08 + 0.08 * sin(u_time * 0.13),
+      -0.72 - lowerGlass * 0.12
+    );
+  vec4 blobFarRed = sampleScene(blobFarPoint, -blobDispersion * 0.94);
+  vec4 blobFarGreen = sampleScene(blobFarPoint, vec2(0.0));
+  vec4 blobFarBlue = sampleScene(blobFarPoint, blobDispersion * 0.72);
+  vec3 blobFarScene = vec3(blobFarRed.r, blobFarGreen.g, blobFarBlue.b);
+  float blobFarCoverage = max(blobFarRed.a, max(blobFarGreen.a, blobFarBlue.a));
+  float blobFarScore = sceneChromaScore(blobFarScene, blobFarCoverage);
+  if (blobFarScore > lowerBlobScore) {
+    lowerBlobScene = blobFarScene;
+    lowerBlobCoverage = blobFarCoverage;
+    lowerBlobScore = blobFarScore;
+  }
+  vec2 blobSidePoint = scenePoint
+    + vec2(
+      0.42 + lowerRight * 0.10,
+      -0.48 - lowerGlass * 0.18
+    );
+  vec4 blobSideRed = sampleScene(blobSidePoint, -blobDispersion * 1.04);
+  vec4 blobSideGreen = sampleScene(blobSidePoint, vec2(0.0));
+  vec4 blobSideBlue = sampleScene(blobSidePoint, blobDispersion * 0.78);
+  vec3 blobSideScene = vec3(blobSideRed.r, blobSideGreen.g, blobSideBlue.b);
+  float blobSideCoverage = max(blobSideRed.a, max(blobSideGreen.a, blobSideBlue.a));
+  float blobSideScore = sceneChromaScore(blobSideScene, blobSideCoverage);
+  if (blobSideScore > lowerBlobScore) {
+    lowerBlobScene = blobSideScene;
+    lowerBlobCoverage = blobSideCoverage;
+    lowerBlobScore = blobSideScore;
+  }
+  vec2 blobUpperLeftPoint = scenePoint
+    + vec2(-0.46 + lowerRight * 0.08, -0.66 - lowerGlass * 0.10);
+  vec4 blobUpperLeftRed = sampleScene(blobUpperLeftPoint, -blobDispersion * 0.92);
+  vec4 blobUpperLeftGreen = sampleScene(blobUpperLeftPoint, vec2(0.0));
+  vec4 blobUpperLeftBlue = sampleScene(blobUpperLeftPoint, blobDispersion * 0.72);
+  vec3 blobUpperLeftScene = vec3(blobUpperLeftRed.r, blobUpperLeftGreen.g, blobUpperLeftBlue.b);
+  float blobUpperLeftCoverage = max(
+    blobUpperLeftRed.a,
+    max(blobUpperLeftGreen.a, blobUpperLeftBlue.a)
+  );
+  float blobUpperLeftScore = sceneChromaScore(blobUpperLeftScene, blobUpperLeftCoverage);
+  if (blobUpperLeftScore > lowerBlobScore) {
+    lowerBlobScene = blobUpperLeftScene;
+    lowerBlobCoverage = blobUpperLeftCoverage;
+    lowerBlobScore = blobUpperLeftScore;
+  }
+  vec2 blobUpperRightPoint = scenePoint
+    + vec2(0.50 + lowerRight * 0.12, -0.62 - lowerGlass * 0.14);
+  vec4 blobUpperRightRed = sampleScene(blobUpperRightPoint, -blobDispersion * 1.12);
+  vec4 blobUpperRightGreen = sampleScene(blobUpperRightPoint, vec2(0.0));
+  vec4 blobUpperRightBlue = sampleScene(blobUpperRightPoint, blobDispersion * 0.78);
+  vec3 blobUpperRightScene = vec3(blobUpperRightRed.r, blobUpperRightGreen.g, blobUpperRightBlue.b);
+  float blobUpperRightCoverage = max(
+    blobUpperRightRed.a,
+    max(blobUpperRightGreen.a, blobUpperRightBlue.a)
+  );
+  float blobUpperRightScore = sceneChromaScore(blobUpperRightScene, blobUpperRightCoverage);
+  if (blobUpperRightScore > lowerBlobScore) {
+    lowerBlobScene = blobUpperRightScene;
+    lowerBlobCoverage = blobUpperRightCoverage;
+    lowerBlobScore = blobUpperRightScore;
   }
   float sceneLuma = dot(refractedScene, vec3(0.2126, 0.7152, 0.0722));
   vec3 sceneLensColor = mix(vec3(0.97, 0.985, 1.0), refractedScene, 0.96);
   sceneLensColor += (refractedScene - vec3(sceneLuma)) * curvature * 0.48;
+  float blobLuma = dot(lowerBlobScene, vec3(0.2126, 0.7152, 0.0722));
+  vec3 blobLensColor = mix(vec3(0.76, 0.82, 0.96), lowerBlobScene, 0.94);
+  // Preserve a readable glass value even when the sampled bubble is an ink
+  // tone; its chroma and shape remain, but it cannot paint a black hemisphere.
+  blobLensColor += vec3(max(0.0, 0.48 - blobLuma) * 0.30);
+  blobLensColor += (lowerBlobScene - vec3(blobLuma)) * (0.52 + lowerGlass * 0.62);
+  // The reflection is a volume inside the lower-right glass, not an edge
+  // alpha. Keep a small live fallback when a moving bubble sits between
+  // samples, then let real scene coverage drive the stronger version.
+  float blobCoverageGate = smoothstep(0.0, 0.035, lowerBlobCoverage);
+  float lowerBlobPresence = lowerRightShape
+    * (0.54 + lowerGlass * 0.46)
+    * mix(0.40, 1.0, blobCoverageGate)
+    * u_sceneReady;
   float sceneLensAlpha = sceneCoverage
     * (0.24 + curvature * 0.48 + fresnel * 0.46)
     * sphereMask;
@@ -479,6 +635,12 @@ void main() {
   float lowerHemisphere = smoothstep(-0.18, 0.82, point.y);
   float heroEdge = smoothstep(0.54, 0.995, radius)
     * (0.04 + lowerHemisphere * 0.96);
+  // Let the lower 25–35% behave as a volume of glass, not just a one-pixel
+  // limb. The upper face stays clean white while the lower-right can carry a
+  // full refracted reflection and its asymmetric color separation.
+  float lowerGlassBody = smoothstep(0.16, 0.78, point.y)
+    * (0.58 + curvature * 0.42);
+  float heroGlass = max(heroEdge, lowerGlassBody * 0.72);
   // Keep the hero body bright and neutral. Its lower color should be a thin
   // refracted image/dispersion, never a grey hemisphere painted by depth.
   float heroShade = 0.994
@@ -488,25 +650,66 @@ void main() {
   // Lift the sampled scene toward studio white before adding its chroma. Dark
   // neighboring bubbles can still tint the lower rim, but cannot turn the
   // primary orb into a black reflector.
-  vec3 heroSceneColor = mix(vec3(0.985), sceneLensColor, 0.52);
+  vec3 heroSceneColor = mix(vec3(0.985), sceneLensColor, 0.78);
   heroSceneColor += (refractedScene - vec3(sceneLuma)) * (1.35 + movement * 0.85);
+  // The broad lower-right blob is a separate live reflection path. Its shape
+  // follows the sphere-normal warp and its RGB split, so it reads as imagery
+  // folded through thick glass rather than as a colored outline.
+  float blobIrregularity = 0.76
+    + 0.24 * fbm(point * 5.7 + vec2(u_time * 0.07, -u_time * 0.05));
+  float blobBody = lowerBlobPresence * blobIrregularity
+    * (0.88 + lowerGlassBody * 0.42);
+  heroSceneColor = mix(heroSceneColor, blobLensColor, clamp(blobBody * 1.55, 0.0, 0.92));
+  float heroSceneLuma = dot(heroSceneColor, vec3(0.2126, 0.7152, 0.0722));
+  heroSceneColor += vec3(max(0.0, 0.62 - heroSceneLuma) * 0.26);
   heroSceneColor = clamp(heroSceneColor, vec3(0.0), vec3(1.12));
-  float liveRefraction = sceneCoverage * heroEdge
-    * (0.20 + lowerHemisphere * 0.70)
+  float liveRefraction = sceneCoverage * heroGlass
+    * (0.18 + lowerHemisphere * 0.62 + lowerGlassBody * 0.26)
     * u_sceneReady;
+  float blobRefraction = blobBody * (0.44 + lowerHemisphere * 0.56);
   float heroScenePresence = max(
-    liveRefraction * (1.35 + movement * 0.90),
-    heroEdge * u_sceneReady * (0.72 + movement * 0.28)
+    liveRefraction * (1.42 + movement * 0.96),
+    lowerGlassBody * u_sceneReady * (1.34 + movement * 0.28)
   );
-  vec3 heroColor = mix(heroWhite, heroSceneColor, clamp(heroScenePresence, 0.0, 0.78));
-  heroColor = mix(heroColor, vec3(0.985, 0.99, 1.0), (1.0 - heroEdge) * 0.055);
+  heroScenePresence = max(heroScenePresence, blobRefraction);
+  vec3 heroColor = mix(heroWhite, heroSceneColor, clamp(heroScenePresence, 0.0, 0.84));
+  heroColor = mix(heroColor, vec3(0.985, 0.99, 1.0), (1.0 - heroGlass) * 0.055);
   heroColor += vec3(1.0) * (topGlint * 0.14 + smallGlint * 0.10);
+  // Give the lower-right reflection enough optical body to read as an
+  // irregular image folded into the sphere, while the upper face remains
+  // white and the boundary stays neutral.
+  heroColor = mix(
+    heroColor,
+    blobLensColor,
+    clamp(blobBody * (1.16 + movement * 0.24), 0.0, 0.88)
+  );
   // Preserve the channel-specific fringe itself, rather than a uniform edge:
   // only the live red/green/blue scene paths contribute this color.
   heroColor += (refractedScene - vec3(sceneLuma))
-    * heroEdge
+    * heroGlass
     * sceneCoverage
-    * (0.34 + movement * 0.68);
+    * (0.38 + movement * 0.76);
+  heroColor += (lowerBlobScene - vec3(blobLuma))
+    * blobBody
+    * (0.78 + movement * 0.68);
+
+  // Secondary curved thickness bands are driven by the same sampled scene.
+  // They sit inside the lower glass and bend gently with x, avoiding a
+  // uniform rainbow circumference while keeping the heavy optical turn.
+  float arcCenter = 0.58
+    + 0.040 * sin(point.x * 4.6 + u_time * 0.20)
+    - lowerRight * 0.035;
+  float innerArc = exp(-pow((point.y - arcCenter) / 0.060, 2.0))
+    * smoothstep(0.42, 0.98, radius)
+    * lowerGlassBody;
+  float secondArc = exp(-pow((point.y - (arcCenter + 0.105)) / 0.072, 2.0))
+    * smoothstep(0.52, 0.995, radius)
+    * lowerGlassBody;
+  vec3 arcScene = mix(sceneLensColor, blobLensColor, lowerBlobPresence * 0.62);
+  float arcLuma = dot(arcScene, vec3(0.2126, 0.7152, 0.0722));
+  vec3 arcChroma = arcScene - vec3(arcLuma);
+  heroColor += arcChroma * (innerArc * (0.72 + movement * 0.56) + secondArc * 0.42);
+  heroColor += vec3(0.90, 0.95, 1.0) * (innerArc * 0.10 + secondArc * 0.065);
   // During a live drag, let the actual Siri caustic field show through the
   // glass edge. This is shader-native light movement, not a CSS/ribbon rim.
   float dragCaustic = smoothstep(0.46, 0.995, radius)
@@ -710,8 +913,8 @@ function createOrbRenderer(
         // Give the hero a broad optical neighborhood. Its lower limb should
         // be able to gather the nearby bouquet, not just the empty pixels
         // immediately beneath the orb.
-        const sceneBoundsWidth = orbRect.width * 2.20 * scenePixelRatio;
-        const sceneBoundsHeight = orbRect.height * 2.35 * scenePixelRatio;
+        const sceneBoundsWidth = orbRect.width * 2.55 * scenePixelRatio;
+        const sceneBoundsHeight = orbRect.height * 3.10 * scenePixelRatio;
         const orbCenterX = (orbRect.left - sceneRect.left + orbRect.width * 0.5)
           * scenePixelRatio;
         const orbCenterY = (orbRect.top - sceneRect.top + orbRect.height * 0.5)
@@ -798,6 +1001,7 @@ export default function LiquidGlassOrb({
   const orbRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneCanvasRef = useRef<HTMLCanvasElement>(null);
+  const sceneCaptureRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<OrbRenderer | null>(null);
   const layoutRef = useRef<OrbLayout>({
     restCenterX: 0,
@@ -856,7 +1060,14 @@ export default function LiquidGlassOrb({
       // Keep the resting orb generous, then settle the entered anchor at 45%
       // of that diameter so the plus remains a clear hero control at center.
       let visualSize = size * (1 - nextProgress * 0.55);
-      const visibleMargin = Math.max(34, visualSize * 0.16);
+      // The large mobile resting orb is intentionally allowed to continue
+      // below the viewport. Reapplying the normal safety margin here would
+      // pull its center upward and turn the reference's lower dome back into
+      // a small, fully visible circle.
+      const largeMobileOrb = viewportWidth <= 700 && viewportHeight > viewportWidth * 1.35;
+      const visibleMargin = largeMobileOrb && nextProgress < 0.98
+        ? 0
+        : Math.max(34, visualSize * 0.16);
       const centerX = clamp(nextCenterX, visibleMargin, viewportWidth - visibleMargin);
       const centerY = clamp(nextCenterY, visibleMargin, viewportHeight - visibleMargin);
 
@@ -1035,7 +1246,7 @@ export default function LiquidGlassOrb({
     const orb = orbRef.current;
     if (!canvas || !orb) return;
 
-    const renderer = createOrbRenderer(canvas, sceneCanvasRef);
+    const renderer = createOrbRenderer(canvas, sceneCaptureRef);
     rendererRef.current = renderer;
     canvas.dataset.ready = renderer ? "true" : "fallback";
     orb.setAttribute("data-renderer", renderer ? "webgl" : "fallback");
@@ -1061,9 +1272,17 @@ export default function LiquidGlassOrb({
     const updateLayout = () => {
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
-      const size = Math.min(Math.max(viewportWidth * 0.45, 180), 320);
       const tallViewport = viewportHeight > viewportWidth * 1.35;
-      const visibleFraction = tallViewport ? 0.76 : 0.43;
+      const mobileViewport = viewportWidth <= 700;
+      // The resting mobile state is a large, clipped soap bubble. Once the
+      // swipe commits, the same bubble scales down to the compact centered
+      // hero, matching the two distinct silhouettes in the reference.
+      const size = tallViewport && mobileViewport
+        ? Math.min(Math.max(viewportWidth * 1.08, 220), 720)
+        : Math.min(Math.max(viewportWidth * 0.45, 180), 320);
+      const visibleFraction = tallViewport
+        ? mobileViewport ? 0.50 : 0.76
+        : 0.43;
       const restY = Math.max(
         viewportHeight - size * visibleFraction,
         viewportHeight * (tallViewport ? 0.60 : 0.56),
@@ -1244,6 +1463,7 @@ export default function LiquidGlassOrb({
         active={radiating}
         anchorRef={orbRef}
         sceneCanvasRef={sceneCanvasRef}
+        sceneCaptureRef={sceneCaptureRef}
       />
 
       <button
