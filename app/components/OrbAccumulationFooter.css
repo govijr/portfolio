@@ -1,0 +1,73 @@
+/* Interactive orb pile. Kept in CSS (not Tailwind) because orb positions
+ * are driven imperatively via CSS vars + transform each frame, with
+ * physics/drag states expressed through data attributes. */
+
+.orbPlayground {
+  position: relative;
+  min-height: clamp(480px, 48vw, 720px);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.orbPlayground::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 28%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.22));
+}
+
+.orbPile {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.pileOrb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--pile-size);
+  height: var(--pile-size);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+  transition: filter 180ms ease;
+}
+
+.orbPlayground[data-ready="true"] .pileOrb {
+  opacity: 1;
+}
+
+.pileOrb[data-motion="dragging"] {
+  cursor: grabbing;
+  filter: drop-shadow(0 24px 24px rgba(0, 0, 0, 0.3));
+}
+
+.pileOrb:focus-visible {
+  outline: 2px solid rgba(31, 116, 190, 0.58);
+  outline-offset: 4px;
+}
+
+.pileOrb > .orb {
+  cursor: inherit;
+}
+
+@media (max-width: 620px) {
+  .orbPlayground {
+    min-height: 570px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pileOrb {
+    transition: none;
+  }
+}

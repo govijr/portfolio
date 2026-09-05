@@ -11,7 +11,7 @@ import {
 
 import { BUBBLES, SCENE_SOURCES } from "./RadiatingOrbField";
 import Orb from "./Orb";
-import styles from "../page.module.css";
+import "./OrbAccumulationFooter.css";
 
 type MotionOrb = {
   x: number;
@@ -568,17 +568,17 @@ export default function OrbAccumulationFooter() {
   };
 
   return (
-    <footer className={styles.footer} aria-label="Collected orb footer">
+    <footer aria-label="Collected orb footer">
       
 
       <div
         ref={fieldRef}
-        className={styles.orbPlayground}
+        className="orbPlayground"
         data-ready="false"
         data-drop-state="ready"
         data-orb-count={BUBBLES.length}
       >
-        <div className={styles.orbPile}>
+        <div className="orbPile">
           {ACCUMULATION_BUBBLES.map((bubble, index) => {
             const source = SCENE_SOURCES[bubble.source % SCENE_SOURCES.length];
             return (
@@ -587,7 +587,7 @@ export default function OrbAccumulationFooter() {
                 ref={(node) => {
                   orbRefs.current[index] = node;
                 }}
-                className={styles.pileOrb}
+                className="pileOrb"
                 role="button"
                 tabIndex={0}
                 aria-label={`Move collected orb ${index + 1}`}

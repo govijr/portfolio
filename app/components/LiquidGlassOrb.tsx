@@ -389,14 +389,14 @@ void main() {
     + 0.18 * (0.5 + 0.5 * sin(atan(point.y, point.x) * 1.5 + u_time * 0.14))
     + (fbm(point * 1.8 + vec2(u_time * 0.04, -u_time * 0.03)) - 0.5) * 0.10;
   vec2 dispersionAxis = normalize(radialNormal + vec2(0.16, -0.28) * lowerGlass);
-  // Broad overlap keeps the hero's color in thick lobes instead of thin
-  // neon fringes: the RGB paths stay close enough to blend into a volume.
+  // Sub-pixel split: the reference hero has NO rainbow fringe, just dense
+  // distorted scene color. Old magnitude (up to ~10px + 2.4px lateral) painted
+  // the thin chromatic circumference seen in the bug report.
   vec2 sceneDispersion = dispersionAxis
-    * (0.45 + curvature * 2.8 + fresnel * 4.5 + lowerGlass * 3.6 + movement * 5.0)
+    * (0.10 + curvature * 0.55 + fresnel * 0.90 + lowerGlass * 0.70 + movement * 1.00)
     * dispersionNoise;
-  // The lower-right side gets a small lateral wavelength split instead of a
-  // continuous ring. It follows the same warped scene footprint below.
-  sceneDispersion += vec2(lowerRight * 2.4, -lowerGlass * 1.0);
+  // Small lateral split on the lower-right, same warped footprint.
+  sceneDispersion += vec2(lowerRight * 0.45, -lowerGlass * 0.20);
   vec4 sceneRed = sampleScene(scenePoint, -sceneDispersion);
   vec4 sceneGreen = sampleScene(scenePoint, vec2(0.0));
   vec4 sceneBlue = sampleScene(scenePoint, sceneDispersion);
@@ -451,10 +451,10 @@ void main() {
       sin(point.y * 2.6 + u_time * 0.16),
       cos(point.x * 2.2 - u_time * 0.13)
     ) * (0.026 + lowerGlass * 0.060);
-  // Tight RGB overlap so the blob reads as one thick tinted volume rather
-  // than three separated thin fringes.
+  // Near-zero split so the blob reads as one dense tinted volume, never
+  // separated RGB fringes.
   vec2 blobDispersion = sceneDispersion * (0.55 + lowerRight * 0.18)
-    + vec2(1.6 + lowerRight * 2.8, -1.2 - lowerGlass * 1.0);
+    + vec2(0.30 + lowerRight * 0.50, -0.22 - lowerGlass * 0.20);
   vec4 blobRed = sampleScene(
     blobWarp + vec2(-0.07, 0.025) * lowerGlass,
     -blobDispersion * 0.38
@@ -636,193 +636,72 @@ void main() {
     + vec3(0.92, 0.95, 1.0) * ringAlpha * max(remainingAlpha - sceneLensAlpha, 0.0)
   ) / max(combinedAlpha, 0.0001);
 
-  // At the entered position the sphere becomes a bright white anchor, but
-  // the colored lower edge remains optical: it is built from three displaced
-  // samples of the live particle canvas above, never from a painted ribbon.
+  // Entered glass has its own flowing thin-film material. Image textures
+  // remain in the satellite field; they must not become thumbnails in here.
   float heroMode = smoothstep(0.78, 0.99, u_progress);
-  float lowerHemisphere = smoothstep(-0.18, 0.82, point.y);
-  float heroEdge = smoothstep(0.54, 0.995, radius)
-    * (0.04 + lowerHemisphere * 0.96);
-  // Let the lower 25–35% behave as a volume of glass, not just a one-pixel
-  // limb. The upper face stays clean white while the lower-right can carry a
-  // full refracted reflection and its asymmetric color separation.
-  float lowerGlassBody = smoothstep(0.16, 0.78, point.y)
-    * (0.58 + curvature * 0.42);
-  // The entered orb has a dense, low-frequency oil volume through its whole
-  // body. This is intentionally scoped to heroMode below, so the proven
-  // blue swipe-to-enter refraction above remains unchanged.
-  float oilVolume = 0.21
-    + smoothstep(0.08, 0.94, radius)
-      * (0.20 + (1.0 - lowerHemisphere) * 0.11 + curvature * 0.16);
-  oilVolume = clamp(oilVolume + lowerGlassBody * 0.27, 0.0, 0.78);
-  float heroGlass = max(heroEdge, max(lowerGlassBody * 0.72, oilVolume));
-  // Keep the hero body bright and neutral. Its lower color should be a thin
-  // refracted image/dispersion, never a grey hemisphere painted by depth.
-  float heroShade = 0.994
-    - (1.0 - sphereDepth) * 0.010
-    - smoothstep(0.78, 1.0, radius) * 0.006;
-  vec3 heroWhite = vec3(heroShade);
-  // Lift the sampled scene toward studio white before adding its chroma. Dark
-  // neighboring bubbles can still tint the lower rim, but cannot turn the
-  // primary orb into a black reflector.
-  vec3 heroSceneColor = mix(vec3(0.985), sceneLensColor, 0.78);
-  heroSceneColor += (refractedScene - vec3(sceneLuma)) * (0.75 + movement * 0.45);
-  // Sparse islands: the hero is mostly clean white. Only a few thick lobes
-  // carry refraction, and the center stays clear so the "+" stays legible.
-  // A separate bottom rim keeps the thick lower edge from the reference.
-  float islandField = fbm(point * 1.55 + vec2(u_time * 0.040, -u_time * 0.030));
-  float islandDetail = fbm(point * 2.9 + vec2(-u_time * 0.050, u_time * 0.038));
-  float islands = smoothstep(0.60, 0.80, islandField * 0.78 + islandDetail * 0.22);
-  float centerKeepout = smoothstep(0.10, 0.42, radius);
-  float sparseRefraction = islands * centerKeepout;
-  float rimBand = smoothstep(0.62, 0.995, radius) * lowerHemisphere;
-  float sparseBody = clamp(
-    sparseRefraction * (0.55 + lowerGlassBody * 0.75) + rimBand * 0.55,
-    0.0,
-    1.0
-  );
-  // The broad lower-right blob is a separate live reflection path. Gated by
-  // the same sparse islands so it appears as one or two blobs, not a full
-  // quadrant wash.
-  float blobIrregularity = smoothstep(
-    0.58, 0.80,
-    fbm(point * 2.0 + vec2(3.7, 1.3) + vec2(u_time * 0.05, -u_time * 0.035))
-  );
-  float blobBody = lowerBlobPresence * blobIrregularity * centerKeepout
-    * (0.88 + lowerGlassBody * 0.42);
-  heroSceneColor = mix(heroSceneColor, blobLensColor, clamp(blobBody * 1.55, 0.0, 0.92));
-  float heroSceneLuma = dot(heroSceneColor, vec3(0.2126, 0.7152, 0.0722));
-  heroSceneColor += vec3(max(0.0, 0.62 - heroSceneLuma) * 0.26);
-  heroSceneColor = clamp(heroSceneColor, vec3(0.0), vec3(1.12));
-  float liveRefraction = sceneCoverage * heroGlass
-    * (0.18 + lowerHemisphere * 0.62 + lowerGlassBody * 0.26)
-    * u_sceneReady * sparseBody;
-  float oilFlow = fbm(
-    point * (1.7 + curvature * 0.65)
-      + vec2(u_time * 0.045, -u_time * 0.032)
-  );
-  float oilDetail = fbm(
-    point * (3.1 + curvature * 1.1)
-      + vec2(-u_time * 0.058, u_time * 0.044)
-  );
-  // Detail is only a gentle breakup of the large lobe, never its own set of
-  // thin stripes. Thresholded high so most of the orb has no oil at all.
-  float oilLobe = smoothstep(0.45, 0.78, oilFlow * 0.82 + oilDetail * 0.18);
-  float oilFlowMask = clamp(
-    sparseBody
-      * (0.35 + oilVolume * (0.55 + oilLobe * 0.55) + oilLobe * 0.12),
-    0.0,
-    0.86
-  );
-  // Broad thin-film: slow phase travel produces one or two thick soft bands
-  // across the body instead of many tight spectral stripes.
-  vec3 oilLight = normalize(vec3(-0.42, -0.56, 0.72));
-  float oilLightAngle = clamp(dot(normal, oilLight), 0.0, 1.0);
-  float oilFilmPhase = 0.86
-    + (1.0 - normal.z) * 0.85
-    + oilFlow * 0.75
-    + (oilDetail - 0.5) * 0.35
-    + u_time * 0.030;
-  vec3 oilSpectrum = 0.5
-    + 0.5 * cos(6.2831853 * (oilFilmPhase * 0.55 + vec3(0.0, 0.19, 0.43)));
-  oilSpectrum = mix(vec3(0.68, 0.78, 0.95), oilSpectrum, 0.62);
-  vec3 oilColor = mix(
-    vec3(0.975, 0.985, 1.0),
-    oilSpectrum,
-    0.34 + oilLobe * 0.30 + (1.0 - oilLightAngle) * 0.10
-  );
-  // Where a neighboring bubble is present, the oil carries its refracted
-  // image; empty parts keep the dynamic thin-film fallback instead of going
-  // black or becoming a static painted patch.
-  oilColor = mix(oilColor, heroSceneColor, clamp(sceneCoverage * 0.72, 0.0, 0.72));
-  oilColor *= 0.91 + oilLightAngle * 0.11 + oilLobe * 0.035;
-  float oilScenePresence = sceneCoverage
-    * oilFlowMask
-    * (0.62 + movement * 0.62)
-    * u_sceneReady;
-  float oilFilmPresence = oilFlowMask
-    * (0.48 + sceneCoverage * 0.50)
-    * u_sceneReady;
-  float blobRefraction = blobBody * (0.44 + lowerHemisphere * 0.56);
-  // No unmasked lowerGlassBody term: without sparseBody gating the whole
-  // lower half would fill with color even when the islands are empty.
-  float heroScenePresence = max(
-    liveRefraction * (1.42 + movement * 0.96),
-    lowerGlassBody * sparseBody * u_sceneReady * (1.34 + movement * 0.28)
-  );
-  heroScenePresence = max(heroScenePresence, oilScenePresence * 0.86);
-  heroScenePresence = max(heroScenePresence, oilFilmPresence * 0.72);
-  heroScenePresence = max(heroScenePresence, blobRefraction);
-  vec3 heroColor = mix(heroWhite, heroSceneColor, clamp(heroScenePresence, 0.0, 0.84));
-  heroColor = mix(heroColor, vec3(0.985, 0.99, 1.0), (1.0 - heroGlass) * 0.055);
-  heroColor += vec3(1.0) * (topGlint * 0.14 + smallGlint * 0.10);
-  // Carry the spectral oil body through the interior, with enough neutral
-  // glass left above it that the plus remains crisp and readable.
-  heroColor = mix(
-    heroColor,
-    oilColor,
-    clamp(oilFilmPresence * (1.02 + movement * 0.16), 0.0, 0.84)
-  );
-  float oilLuma = dot(oilColor, vec3(0.2126, 0.7152, 0.0722));
-  heroColor += (oilColor - vec3(oilLuma))
-    * oilFilmPresence
-    * (0.28 + movement * 0.30);
-  // Give the lower-right reflection enough optical body to read as an
-  // irregular image folded into the sphere, while the upper face remains
-  // white and the boundary stays neutral.
-  heroColor = mix(
-    heroColor,
-    blobLensColor,
-    clamp(blobBody * (1.16 + movement * 0.24), 0.0, 0.88)
-  );
-  // Preserve the channel-specific tint itself, rather than a neon fringe:
-  // only the live red/green/blue scene paths contribute this color, kept
-  // soft so neighboring channels overlap into thick pastel glass. All gated
-  // so empty glass stays white.
-  heroColor += (refractedScene - vec3(sceneLuma))
-    * heroGlass
-    * sceneCoverage
-    * sparseBody
-    * (0.20 + movement * 0.38);
-  // Let the channel-separated scene color breathe through the wider oil
-  // volume. It is still framebuffer-driven, so the fluid shifts with the
-  // moving bubbles instead of becoming a fixed rainbow overlay.
-  heroColor += (refractedScene - vec3(sceneLuma))
-    * oilFlowMask
-    * sceneCoverage
-    * (0.22 + movement * 0.30);
-  heroColor += (lowerBlobScene - vec3(blobLuma))
-    * blobBody
-    * (0.42 + movement * 0.36);
+  float filmTime = u_time * 0.48;
+  vec2 filmPoint = point - u_dragOffset * 0.14;
+  vec2 filmWarp = vec2(
+    noise2d(filmPoint * 3.0 + vec2(filmTime * 0.31, -filmTime * 0.21)),
+    noise2d(filmPoint * 3.0 + vec2(-filmTime * 0.24, filmTime * 0.27) + 7.3)
+  ) - 0.5;
+  filmPoint += filmWarp * 0.12;
 
-  // Broad curved thickness bands driven by the same sampled scene, gated to
-  // the sparse islands so they read as one thick lower turn, not a full
-  //-width rainbow stripe.
-  float arcCenter = 0.58
-    + 0.040 * sin(point.x * 2.2 + u_time * 0.16)
-    - lowerRight * 0.035;
-  float innerArc = exp(-pow((point.y - arcCenter) / 0.165, 2.0))
-    * smoothstep(0.42, 0.98, radius)
-    * lowerGlassBody * sparseBody;
-  float secondArc = exp(-pow((point.y - (arcCenter + 0.145)) / 0.190, 2.0))
-    * smoothstep(0.52, 0.995, radius)
-    * lowerGlassBody * sparseBody;
-  vec3 arcScene = mix(sceneLensColor, blobLensColor, lowerBlobPresence * 0.62);
-  float arcLuma = dot(arcScene, vec3(0.2126, 0.7152, 0.0722));
-  vec3 arcChroma = arcScene - vec3(arcLuma);
-  heroColor += arcChroma * (innerArc * (0.34 + movement * 0.28) + secondArc * 0.20);
-  heroColor += vec3(0.90, 0.95, 1.0) * (innerArc * 0.10 + secondArc * 0.065);
-  // During a live drag, let the actual Siri caustic field show through the
-  // glass edge. This is shader-native light movement, not a CSS/ribbon rim.
-  float dragCaustic = smoothstep(0.46, 0.995, radius)
-    * (0.08 + lowerHemisphere * 0.82)
-    * movement;
-  // Add only the sampled caustic energy. Mixing the sparse fluid field into
-  // the whole edge made empty parts of the field read as a black shadow.
-  heroColor += liquid * liquidCoverage * dragCaustic * 2.65;
-  combinedColor = mix(combinedColor, heroColor, heroMode * 0.98);
-  float heroAlpha = clamp(0.90 + sphereDepth * 0.075 + fresnel * 0.035, 0.0, 0.985);
-  combinedAlpha = mix(combinedAlpha, heroAlpha, heroMode);
+  // Smoothly wandering lobes visit the whole volume, including its center.
+  // Independent phases avoid a repeating synchronized orbit or a bottom mask.
+  float filmDistance = 4.0;
+  for (int lobe = 0; lobe < 4; lobe++) {
+    float seed = float(lobe);
+    vec2 center = vec2(
+      sin(filmTime * (0.47 + seed * 0.071) + seed * 2.4),
+      cos(filmTime * (0.39 + seed * 0.093) + seed * 1.7 + 0.8)
+    ) * vec2(0.58, 0.55);
+    vec2 delta = filmPoint - center;
+    float angle = sin(filmTime * 0.32 + seed * 1.9) * 1.2;
+    delta = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * delta;
+    vec2 axes = vec2(0.105 + 0.028 * sin(seed * 2.1 + filmTime * 0.4),
+      0.17 + 0.045 * cos(seed + filmTime * 0.51));
+    float d = (length(delta / axes) - 1.0) * min(axes.x, axes.y);
+    // Smooth union lets nearby patches stretch and merge like liquid.
+    float blend = max(0.065 - abs(filmDistance - d), 0.0) / 0.065;
+    filmDistance = min(filmDistance, d) - blend * blend * 0.01625;
+  }
+
+  // A curved meniscus adds thickness to the lower glass, while the separate
+  // lobes supply the moving interior structure seen in the reference.
+  float meniscusY = 0.70 - 0.53 * filmPoint.x * filmPoint.x
+    + 0.025 * sin(filmTime + filmPoint.x * 4.0);
+  float meniscus = abs(filmPoint.y - meniscusY) - 0.055;
+  meniscus = max(meniscus, abs(filmPoint.x) - 0.82);
+  filmDistance = min(filmDistance, meniscus);
+
+  float filmAA = max(fwidth(filmDistance), 0.003);
+  float filmBody = 1.0 - smoothstep(-filmAA, filmAA, filmDistance);
+  // Wavelength-dependent fringes surround near-black, reflective folds.
+  // Color comes from varying optical thickness, never a sampled image.
+  float thickness = filmDistance * 24.0 + filmTime * 0.18
+    + filmWarp.x * 1.6 + filmPoint.x * 0.5;
+  vec3 filmSpectrum = 0.5 + 0.5 * cos(6.2831853 *
+    (thickness + vec3(0.0, 0.33, 0.67)));
+  float fringe = gaussian(filmDistance - 0.010, 0.021);
+  vec3 filmInk = mix(vec3(0.014, 0.016, 0.024), filmSpectrum * 0.25,
+    0.25 + 0.18 * sin(filmTime * 0.6 + filmPoint.y * 7.0));
+  vec3 heroColor = mix(vec3(0.992), filmSpectrum * 0.90 + 0.06, fringe * 0.94);
+  heroColor = mix(heroColor, filmInk, filmBody);
+  float foldedLight = gaussian(filmDistance + 0.023, 0.008);
+  float foldDirection = 0.5 + 0.5 * sin(filmPoint.y * 17.0 + filmPoint.x * 9.0 + filmTime);
+  heroColor = mix(heroColor, vec3(0.92, 0.95, 1.0), foldedLight * foldDirection * 0.85);
+
+  // White studio reflection and a fine glass edge preserve the bright shell.
+  float glassRim = gaussian(radius - 0.945, 0.016);
+  float innerRim = gaussian(radius - 0.906, 0.010);
+  heroColor = mix(heroColor, vec3(0.98, 0.99, 1.0), glassRim * 0.80);
+  heroColor *= 1.0 - innerRim * 0.12;
+  float softbox = exp(-dot((point - vec2(-0.32, -0.56)) / vec2(0.36, 0.17),
+    (point - vec2(-0.32, -0.56)) / vec2(0.36, 0.17)));
+  heroColor = mix(heroColor, vec3(1.0), softbox * 0.85);
+  combinedColor = mix(combinedColor, heroColor, heroMode);
+  combinedAlpha = mix(combinedAlpha, sphereMask, heroMode);
 
   outColor = vec4(clamp(combinedColor, vec3(0.0), vec3(1.2)), combinedAlpha);
 }

@@ -1,0 +1,50 @@
+/* Entry reveal for the story. Kept in CSS (not Tailwind) because the
+ * 0fr -> 1fr grid-rows animation, the negative-margin overlap with the hero
+ * orb, and the delayed visibility transition can't be expressed with
+ * Tailwind utilities. */
+
+.portfolio-shell {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transform: translateY(16px);
+  transition:
+    grid-template-rows 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin-top 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 520ms ease,
+    transform 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 760ms;
+}
+
+.portfolio-shell > * {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.portfolio-page[data-entry="entered"] .portfolio-shell {
+  grid-template-rows: 1fr;
+  margin-top: clamp(-380px, -45svh, -300px);
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transform: translateY(0);
+  transition:
+    grid-template-rows 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin-top 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 520ms ease,
+    transform 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-shell,
+  .portfolio-page[data-entry="entered"] .portfolio-shell {
+    transition: none;
+    transform: none;
+  }
+}

@@ -68,13 +68,21 @@ type BubbleRenderer = {
 };
 
 export const SCENE_SOURCES = [
-  ...ORBS.map(({ src }) => src),
-  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=600&auto=format&fit=crop&q=85",
-  "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=600&auto=format&fit=crop&q=85",
-  "https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=600&auto=format&fit=crop&q=85",
-  "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600&auto=format&fit=crop&q=85",
-  "https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=600&auto=format&fit=crop&q=85",
-  "https://images.unsplash.com/photo-1545239351-1141bd82e8a6?w=600&auto=format&fit=crop&q=85",
+  ...ORBS.map(({ src }, index) => {
+    if ([0, 4, 11].includes(index)) return "/orb-art/glass-flower.webp";
+    if ([2, 6, 12].includes(index)) return "/orb-art/amber-star.webp";
+    if ([1, 8, 10].includes(index)) return "/orb-art/chrome-loops.webp";
+    return src;
+  }),
+  // Saturated, high-chroma subjects read through a small fisheye lens. Faces
+  // and hazy landscapes turn to grey mush at 40-100px; dense florals, paint,
+  // and neon abstracts stay vivid like the reference bouquet.
+  "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=600&auto=format&fit=crop&q=80",
+  "https://images.unsplash.com/photo-1541701494587-cb58502866ab?w=600&auto=format&fit=crop&q=80",
+  "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?w=600&auto=format&fit=crop&q=80",
+  "https://images.unsplash.com/photo-1557672172-298e090bd0f1?w=600&auto=format&fit=crop&q=80",
+  "https://images.unsplash.com/photo-1500463959177-e0869687df26?w=600&auto=format&fit=crop&q=80",
+  "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600&auto=format&fit=crop&q=80",
 ] as const;
 
 const RADIATING_SIZE_SCALE = 1.24;
@@ -155,25 +163,28 @@ void main() {
   bentPoint.y *= 1.0 - edge * (0.13 + lowerSide * 0.10);
   bentPoint += normal.xy * (edge * 0.045 + fresnel * 0.035);
   vec2 tangent = vec2(-radial.y, radial.x);
-  bentPoint += tangent * sin(radius * 9.0 + u_lightPhase) * 0.018 * edge;
-  bentPoint += radial * (sin(point.y * 8.0 + u_lightPhase) * 0.012 * edge);
+  // Tiny wobble only — the old 0.018 amplitude bent the limb into wavy
+  // rainbow edges. Reference marbles have a clean circular limb.
+  bentPoint += tangent * sin(radius * 9.0 + u_lightPhase) * 0.004 * edge;
+  bentPoint += radial * (sin(point.y * 8.0 + u_lightPhase) * 0.003 * edge);
 
   vec2 uv = bentPoint * 0.5 + 0.5;
-  uv = (uv - 0.5) * (u_zoom * magnification) + 0.5;
+  uv = (uv - 0.5) / (u_zoom * magnification) + 0.5;
   uv += (u_focus - 0.5) * (u_zoom - 1.0) * 0.23;
   float cs = cos(u_rotation);
   float sn = sin(u_rotation);
   uv = 0.5 + mat2(cs, -sn, sn, cs) * (uv - 0.5);
+  uv.y = 1.0 - uv.y;
   uv = clamp(uv, vec2(0.002), vec2(0.998));
 
-  // Chromatic dispersion is sampled through the bent UV, not painted as a
-  // circumference. It changes with curvature, view angle, and a restrained
-  // lighting noise so color separates only where the glass actually turns.
+  // Near-zero dispersion: the reference marbles carry the image cleanly to
+  // the limb with a dark glass turn, not a rainbow fringe. Keep a sub-pixel
+  // split so the limb still feels optical, but never a visible spectrum.
   float angular = 0.5 + 0.5 * sin(atan(point.y, point.x) * 3.0 + u_time * 0.17 + u_lightPhase);
   float irregular = 0.72 + 0.46 * angular + (noise2d(point * 5.0 + u_lightPhase) - 0.5) * 0.18;
   float spectralMask = 0.62
     + 0.38 * (0.5 + 0.5 * sin(atan(point.y, point.x) * 2.4 - u_lightPhase * 0.7));
-  float dispersion = (0.0030 + edge * 0.032 + fresnel * 0.095)
+  float dispersion = (0.0006 + edge * 0.0012 + fresnel * 0.0028)
     * irregular * spectralMask;
   vec2 spectralOffset = radial * dispersion;
   vec4 redSample = texture(u_texture, clamp(uv - spectralOffset, vec2(0.002), vec2(0.998)));
@@ -191,9 +202,12 @@ void main() {
 
   // Keep image color rich but let the glass lighting, rather than a neon rim,
   // provide the dimensional contrast.
+  // Marble grading: keep the image punchy like the reference (deep blacks,
+  // vivid chroma, bright top spec) instead of washing it into grey glass.
+  // Saturation/contrast go UP here; the limb shadow below provides depth.
   float imageLuma = dot(image, vec3(0.2126, 0.7152, 0.0722));
-  image = mix(vec3(imageLuma), image, 1.10);
-  image = clamp((image - 0.5) * 1.12 + 0.5, vec3(0.0), vec3(1.15));
+  image = mix(vec3(imageLuma), image, 1.45);
+  image = clamp((image - 0.5) * 1.32 + 0.5, vec3(0.0), vec3(1.25));
   vec3 lightDirection = normalize(vec3(-0.48, -0.66, 0.58));
   float diffuse = max(dot(normal, lightDirection), 0.0);
   vec3 halfDirection = normalize(lightDirection + vec3(0.0, 0.0, 1.0));
@@ -203,10 +217,12 @@ void main() {
   float glassLimb = smoothstep(0.68, 0.992, radius)
     * (0.42 + 0.58 * max(dot(normal, normalize(vec3(-0.20, -0.48, 0.86))), 0.0));
   float upperLeft = exp(-0.5 * dot(
-    (point - vec2(-0.34, -0.48)) / vec2(0.30, 0.17),
-    (point - vec2(-0.34, -0.48)) / vec2(0.30, 0.17)
+    (point - vec2(-0.34, -0.48)) / vec2(0.20, 0.065),
+    (point - vec2(-0.34, -0.48)) / vec2(0.20, 0.065)
   ));
-  float oppositeShade = smoothstep(0.52, 1.0, radius) * (0.28 + (1.0 - depth) * 0.64);
+  // Depth crescent lives at the very limb only, so the face stays vivid while
+  // the edge still turns dark like a real marble.
+  float oppositeShade = smoothstep(0.68, 1.0, radius) * (0.22 + (1.0 - depth) * 0.55);
   float innerThickness = smoothstep(0.60, 0.985, radius) * (0.54 + fresnel * 0.46);
   vec3 environment = mix(
     vec3(0.93, 0.95, 0.98),
@@ -215,16 +231,25 @@ void main() {
   );
 
   vec3 color = image;
-  color = mix(color, environment, fresnel * 0.42);
-  color *= 0.62 + diffuse * 0.48;
-  color -= vec3(0.22, 0.24, 0.34) * oppositeShade;
-  color += channelFringe * (0.42 + edge * 0.92) * edge;
-  color += vec3(1.0) * (specular * 0.84 + upperLeft * 0.58 + rimSpecular * 0.30);
-  color += vec3(0.88, 0.92, 0.98) * innerThickness * 0.34;
-  color += vec3(0.95, 0.97, 1.0) * glassLimb * 0.17;
+  color = mix(color, environment, fresnel * 0.12);
+  color *= 0.97 + diffuse * 0.20;
+  // Rich marble base: deepen shadows quadratically instead of subtracting flat
+  // grey, which is what dulled the faces/landscapes into haze.
+  color = mix(color, color * color * 1.12 + color * 0.18, oppositeShade * 0.42);
+  color -= vec3(0.13, 0.14, 0.22) * oppositeShade * 0.55;
+  // No neon fringe: the split above is sub-pixel, and the limb darkness below
+  // gives the dimensional read. Adding channel differences back as light is
+  // exactly what made the thin rainbow outline.
+  color += vec3(1.0) * (specular * 0.95 + upperLeft * 0.85 + rimSpecular * 0.42);
+  color += vec3(0.88, 0.92, 0.98) * innerThickness * 0.16;
+  color += vec3(0.95, 0.97, 1.0) * glassLimb * 0.12;
 
-  float alpha = u_opacity * imageAlpha * sphere * (0.91 + depth * 0.07 + fresnel * 0.055);
-  outColor = vec4(clamp(color, vec3(0.0), vec3(1.18)), clamp(alpha, 0.0, 0.985));
+  // Opaque marble: interior alpha is 1 so a front orb fully occludes whatever
+  // is behind it (like the reference). Only the 1px anti-aliased limb feathers.
+  // The old 0.91+depth term left every orb at 91-98% and bled the bouquet
+  // through itself.
+  float alpha = u_opacity * imageAlpha * sphere;
+  outColor = vec4(clamp(color, vec3(0.0), vec3(1.18)), clamp(alpha, 0.0, 1.0));
 }
 `;
 
@@ -287,7 +312,7 @@ function bubbleSize(diameter: number) {
 }
 
 function imageSource(source: string) {
-  return `/api/orb-image?src=${encodeURIComponent(source)}`;
+  return source.startsWith("/orb-art/") ? source : `/api/orb-image?src=${encodeURIComponent(source)}`;
 }
 
 function clamp(value: number, minimum: number, maximum: number) {
@@ -522,7 +547,11 @@ function createBubbleRenderer(canvas: HTMLCanvasElement): BubbleRenderer | null 
         gl.uniform3f(toneB, tone.b[0], tone.b[1], tone.b[2]);
         gl.uniform3f(toneC, tone.c[0], tone.c[1], tone.c[2]);
         gl.uniform2f(focus, bubble.focusX / 100, bubble.focusY / 100);
-        gl.uniform1f(zoom, bubble.zoom);
+        // Clamp the authored 1.5-1.9 zooms: at marble sizes they crop to a
+        // featureless center (a nose, a grey patch). 1.02-1.32 keeps the full
+        // vivid subject legible like the reference orbs.
+        const sourcePath = SCENE_SOURCES[bubble.source % SCENE_SOURCES.length] ?? "";
+        gl.uniform1f(zoom, sourcePath.startsWith("/orb-art/") ? 1.02 : Math.min(bubble.zoom, 1.32));
         gl.uniform1f(rotation, rotationValue);
         gl.uniform1f(textureReady, ready);
         gl.uniform1f(opacity, clamp(fadeIn * topFade, 0, 1));
@@ -597,7 +626,7 @@ function SceneBubble({ bubble, index }: { bubble: BubbleConfig; index: number })
           "--drift-y": `${bubble.driftY}px`,
           "--drift-duration": `${Math.max(1.4, bubble.duration * 0.16).toFixed(2)}s`,
           "--rotation": `${bubble.rotate ?? 0}deg`,
-          "--zoom": bubble.zoom,
+          "--zoom": source.startsWith("/orb-art/") ? 1.02 : Math.min(bubble.zoom, 1.32),
           "--focus-x": `${bubble.focusX}%`,
           "--focus-y": `${bubble.focusY}%`,
           "--parallax-x": "0px",
@@ -750,7 +779,9 @@ export default function RadiatingOrbField({
 
       targetContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       targetContext.clearRect(0, 0, geometry.width, geometry.height);
-      targetContext.filter = "saturate(1.55) contrast(1.2)";
+      // Saturated feed for the hero lens: the primary orb samples this texture
+      // for its oil tint, so dull input here meant a white hero.
+      targetContext.filter = "saturate(1.7) contrast(1.3)";
 
       [...particles]
         .sort((first, second) => first.radius - second.radius)

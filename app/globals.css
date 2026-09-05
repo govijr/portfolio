@@ -12,6 +12,10 @@
   --font-mono: var(--font-geist-mono);
 }
 
+@theme {
+  --font-grug: "grug", cursive;
+}
+
 * {
   box-sizing: border-box;
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import LiquidGlassOrb from "./LiquidGlassOrb";
-import styles from "../page.module.css";
+import "./PortfolioExperience.css";
 
 const ENTRY_CONTENT_DELAY_MS = 1100;
 
@@ -45,9 +45,12 @@ export default function PortfolioExperience({
   }, []);
 
   return (
-    <div className={styles.page} data-entry={entered ? "entered" : "resting"}>
+    <div
+      className="portfolio-page min-h-full overflow-clip bg-[#fdfdfc] text-[#17191d]"
+      data-entry={entered ? "entered" : "resting"}
+    >
       <LiquidGlassOrb onEntryChange={handleEntryChange} />
-      <div className={styles.contentShell} aria-hidden={!entered}>
+      <div className="portfolio-shell" aria-hidden={!entered}>
         {children}
       </div>
     </div>

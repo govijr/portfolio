@@ -251,7 +251,7 @@
 
 .scene[data-state="entered"] .canvas {
   opacity: 1;
-  filter: saturate(1.18) contrast(1.05);
+  filter: saturate(1.28) contrast(1.08);
 }
 
 .scene[data-state="entered"] .fallbackOrb {
