@@ -131,7 +131,7 @@ export default function Orb({
           <img
             src={src}
             alt={alt}
-            className={styles.mediaImage}
+            // className={styles.mediaImage}
             draggable={false}
             loading={eager ? "eager" : "lazy"}
             decoding="async"

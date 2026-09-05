@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 
-import RadiatingOrbField from "./RadiatingOrbField";
+import RadiatingOrbField, { ORB_EMISSION_INTERVAL_SECONDS } from "./RadiatingOrbField";
 import styles from "./LiquidGlassOrb.module.css";
 
 type RendererState = {
@@ -639,53 +639,74 @@ void main() {
   // Entered glass has its own flowing thin-film material. Image textures
   // remain in the satellite field; they must not become thumbnails in here.
   float heroMode = smoothstep(0.78, 0.99, u_progress);
-  float filmTime = u_time * 0.48;
+  // One flow-time unit per emission interval, shared with the field.
+  float filmTime = u_time / ${ORB_EMISSION_INTERVAL_SECONDS.toFixed(3)};
   vec2 filmPoint = point - u_dragOffset * 0.14;
+  // Advect a continuous field through the curved volume. Domain warping
+  // stretches its contours, so folds grow, join and pinch off organically.
+  // There are no separately translated or rotating ellipse primitives.
+  vec2 curvedPoint = filmPoint / (0.72 + sphereDepth * 0.28);
+  vec2 drift = vec2(filmTime * 0.17, -filmTime * 0.23);
   vec2 filmWarp = vec2(
-    noise2d(filmPoint * 3.0 + vec2(filmTime * 0.31, -filmTime * 0.21)),
-    noise2d(filmPoint * 3.0 + vec2(-filmTime * 0.24, filmTime * 0.27) + 7.3)
+    fbm(curvedPoint * 1.8 + drift),
+    fbm(curvedPoint * 1.8 + drift + vec2(5.2, 1.7))
   ) - 0.5;
-  filmPoint += filmWarp * 0.12;
+  float flowScale = 1.0 + 0.09 * sin(filmTime * 0.73);
+  vec2 advected = curvedPoint * flowScale + filmWarp * 0.88;
+  float broadFold = noise2d(advected * 2.35 + drift + vec2(2.1, 4.7));
+  float foldDetail = noise2d(advected * 4.7 - drift * 0.37 + vec2(7.8, 3.1));
+  float fluidField = broadFold * 0.78 + foldDetail * 0.22;
+  // Convert the field into a distance-like contour for the existing film
+  // shading. A bounded gradient keeps thickness stable at merging folds.
+  float fieldSlope = length(vec2(dFdx(fluidField), dFdy(fluidField)))
+    * minResolution * 0.5;
+  float fluidThreshold = 0.68 + 0.035 * sin(filmTime * 0.91);
+  float filmDistance = (fluidThreshold - fluidField) / clamp(fieldSlope, 1.0, 2.8);
 
-  // Smoothly wandering lobes visit the whole volume, including its center.
-  // Independent phases avoid a repeating synchronized orbit or a bottom mask.
-  float filmDistance = 4.0;
-  for (int lobe = 0; lobe < 4; lobe++) {
-    float seed = float(lobe);
-    vec2 center = vec2(
-      sin(filmTime * (0.47 + seed * 0.071) + seed * 2.4),
-      cos(filmTime * (0.39 + seed * 0.093) + seed * 1.7 + 0.8)
-    ) * vec2(0.58, 0.55);
-    vec2 delta = filmPoint - center;
-    float angle = sin(filmTime * 0.32 + seed * 1.9) * 1.2;
-    delta = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * delta;
-    vec2 axes = vec2(0.105 + 0.028 * sin(seed * 2.1 + filmTime * 0.4),
-      0.17 + 0.045 * cos(seed + filmTime * 0.51));
-    float d = (length(delta / axes) - 1.0) * min(axes.x, axes.y);
-    // Smooth union lets nearby patches stretch and merge like liquid.
-    float blend = max(0.065 - abs(filmDistance - d), 0.0) / 0.065;
-    filmDistance = min(filmDistance, d) - blend * blend * 0.01625;
-  }
-
-  // A curved meniscus adds thickness to the lower glass, while the separate
-  // lobes supply the moving interior structure seen in the reference.
+  // The same flow deforms the lower meniscus and joins it to the interior;
+  // a smooth union removes the sharp seams from the old min() composite.
+  filmPoint += filmWarp * 0.22;
   float meniscusY = 0.70 - 0.53 * filmPoint.x * filmPoint.x
-    + 0.025 * sin(filmTime + filmPoint.x * 4.0);
+    + 0.045 * sin(filmPoint.x * 3.0 + filmTime * 0.6);
   float meniscus = abs(filmPoint.y - meniscusY) - 0.055;
-  meniscus = max(meniscus, abs(filmPoint.x) - 0.82);
-  filmDistance = min(filmDistance, meniscus);
+  // Rounded ends instead of clipping a wave with vertical straight edges.
+  meniscus = max(meniscus, length(vec2(filmPoint.x, (filmPoint.y - 0.55) * 0.3)) - 0.84);
+  float join = max(0.10 - abs(filmDistance - meniscus), 0.0) / 0.10;
+  filmDistance = min(filmDistance, meniscus) - join * join * 0.025;
 
   float filmAA = max(fwidth(filmDistance), 0.003);
   float filmBody = 1.0 - smoothstep(-filmAA, filmAA, filmDistance);
-  // Wavelength-dependent fringes surround near-black, reflective folds.
-  // Color comes from varying optical thickness, never a sampled image.
-  float thickness = filmDistance * 24.0 + filmTime * 0.18
+  // A broad interference palette with extra metallic stops. Smooth blends
+  // keep the existing flow while avoiding a primary-RGB color cycle.
+  float thickness = filmDistance * 18.0 + filmTime * 0.20
     + filmWarp.x * 1.6 + filmPoint.x * 0.5;
-  vec3 filmSpectrum = 0.5 + 0.5 * cos(6.2831853 *
-    (thickness + vec3(0.0, 0.33, 0.67)));
+  const vec3 filmPalette[12] = vec3[12](
+    vec3(0.035, 0.040, 0.052), // obsidian
+    vec3(0.76, 0.80, 0.86),    // silver
+    vec3(0.88, 0.63, 0.23),    // gold
+    vec3(0.72, 0.35, 0.22),    // copper
+    vec3(0.17, 0.66, 0.62),    // teal
+    vec3(0.88, 0.80, 0.63),    // champagne
+    vec3(0.47, 0.31, 0.66),    // amethyst
+    vec3(0.75, 0.42, 0.55),    // rose
+    vec3(0.12, 0.14, 0.19),    // graphite
+    vec3(0.67, 0.75, 0.80),    // platinum
+    vec3(0.26, 0.46, 0.75),    // sapphire
+    vec3(0.82, 0.65, 0.34)     // pale gold
+  );
+  float palettePhase = fract(thickness * 0.40) * 12.0;
+  int paletteIndex = int(floor(palettePhase));
+  vec3 filmSpectrum = mix(filmPalette[paletteIndex],
+    filmPalette[(paletteIndex + 1) % 12],
+    smoothstep(0.0, 1.0, fract(palettePhase)));
   float fringe = gaussian(filmDistance - 0.010, 0.021);
-  vec3 filmInk = mix(vec3(0.014, 0.016, 0.024), filmSpectrum * 0.25,
-    0.25 + 0.18 * sin(filmTime * 0.6 + filmPoint.y * 7.0));
+  // Let interference color occupy the fold, with darker cores preserving
+  // its thickness. Previously the spectrum was reduced to almost black.
+  float colorFlow = 0.5 + 0.5 * sin(filmTime * 0.83 + fluidField * 8.0
+    + filmPoint.y * 3.0);
+  float deepFold = smoothstep(0.025, 0.12, -filmDistance);
+  vec3 filmInk = (filmSpectrum * 0.82 + vec3(0.12))
+    * (0.86 + colorFlow * 0.14) * (1.0 - deepFold * 0.20);
   vec3 heroColor = mix(vec3(0.992), filmSpectrum * 0.90 + 0.06, fringe * 0.94);
   heroColor = mix(heroColor, filmInk, filmBody);
   float foldedLight = gaussian(filmDistance + 0.023, 0.008);

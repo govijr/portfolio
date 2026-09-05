@@ -16,10 +16,45 @@ export type DemoOrb = {
   intensity?: number;
 };
 
+// Orb artwork lives in public/orb-art/ as 1.jpeg, 2.jpeg, …
+// To use more/fewer images: drop the file in public/orb-art/ and add or
+// remove its path here. The gallery, hero bouquet, and footer pile all cycle
+// through this list, so no other code changes are needed.
+export const ORB_ART_IMAGES = [
+  "/orb-art/1.webp",
+  "/orb-art/2.webp",
+  "/orb-art/3.webp",
+  "/orb-art/4.webp",
+  "/orb-art/5.webp",
+  "/orb-art/6.webp",
+  "/orb-art/7.webp",
+  "/orb-art/8.webp",
+  "/orb-art/9.webp",
+  "/orb-art/10.webp",
+  "/orb-art/11.webp",
+  "/orb-art/12.webp",
+  "/orb-art/13.webp",
+  "/orb-art/14.webp",
+  "/orb-art/15.webp",
+  "/orb-art/16.webp",
+  "/orb-art/17.webp",
+  "/orb-art/18.webp",
+  "/orb-art/19.webp",
+  "/orb-art/20.webp",
+];
+
+export function orbArtImage(index: number) {
+  return ORB_ART_IMAGES[
+    ((index % ORB_ART_IMAGES.length) + ORB_ART_IMAGES.length) %
+      ORB_ART_IMAGES.length
+  ];
+}
+
 // curated set mimicking the screenshot - mix of sizes + gradients
-export const ORBS: DemoOrb[] = [
+const RAW_ORBS: DemoOrb[] = [
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-weekly__theme-inner-glow-DGouREFh.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-weekly__theme-inner-glow-DGouREFh.webp",
+    src: "/orb-art/image.avif",
     alt: "Crystal geode",
     size: 148,
     colors: ["#ffd6a8", "#ff8a5b", "#ff4d6a"],
@@ -29,7 +64,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.1,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-weekly__theme-inflated-metal-DM7A4yuQ.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-weekly__theme-inflated-metal-DM7A4yuQ.webp",
+    src: "/orb-art/image.avif",
     alt: "Iridescent cube",
     size: 118,
     colors: ["#0a0a0a", "#1e293b", "#334155"],
@@ -40,7 +76,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.4,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-weekly__theme-impressionism-DoDPfaf6.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-weekly__theme-impressionism-DoDPfaf6.webp",
+    src: "/orb-art/image.avif",
     alt: "Rainbow spoon",
     size: 132,
     colors: ["#0a0a0a", "#0a0a0a"],
@@ -51,7 +88,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.8,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-recipe__theme-velvet-sculpture-CN51PDC6.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-recipe__theme-velvet-sculpture-CN51PDC6.webp",
+    src: "/orb-art/image.avif",
     alt: "Sunset palm",
     size: 164,
     colors: ["#ff9a3c", "#ff5e62", "#ff9966"],
@@ -61,7 +99,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.2,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-recipe__theme-inner-glow-CDia_AlT.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-recipe__theme-inner-glow-CDia_AlT.webp",
+    src: "/orb-art/image.avif",
     alt: "Heart cloud",
     size: 142,
     colors: ["#c084fc", "#818cf8", "#22d3ee"],
@@ -71,7 +110,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.6,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-recipe__theme-dreamy-grain-C6Zbozbt.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-recipe__theme-dreamy-grain-C6Zbozbt.webp",
+    src: "/orb-art/image.avif",
     alt: "Geometric torus",
     size: 96,
     colors: ["#0a0a0a", "#1a1a1a"],
@@ -82,7 +122,8 @@ export const ORBS: DemoOrb[] = [
     delay: 1.1,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-recipe__theme-alvp9x-kfz9j_G1.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-recipe__theme-alvp9x-kfz9j_G1.webp",
+    src: "/orb-art/image.avif",
     alt: "Golden tree",
     size: 132,
     colors: ["#fef3c7", "#f59e0b", "#92400e"],
@@ -92,7 +133,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.3,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-pet__theme-inner-glow-BanahvyC.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-pet__theme-inner-glow-BanahvyC.webp",
+    src: "/orb-art/image.avif",
     alt: "Chrome shell",
     size: 118,
     colors: ["#fef9c3", "#f97316", "#7c3aed"],
@@ -102,7 +144,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.9,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-pet__theme-impressionism-FnM8R1yw.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-pet__theme-impressionism-FnM8R1yw.webp",
+    src: "/orb-art/image.avif",
     alt: "Fist",
     size: 136,
     colors: ["#fed7aa", "#fb923c", "#9a3412"],
@@ -112,7 +155,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.5,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-pet__theme-alvp9x-Dx0pVEjz.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-pet__theme-alvp9x-Dx0pVEjz.webp",
+    src: "/orb-art/image.avif",
     alt: "Crystal bottle",
     size: 112,
     colors: ["#0a0a0a", "#1e1e1e"],
@@ -123,7 +167,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.7,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-mood__theme-y2k-transparent-DdKYT0FL.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-mood__theme-y2k-transparent-DdKYT0FL.webp",
+    src: "/orb-art/image.avif",
     alt: "Holographic wave",
     size: 128,
     colors: ["#f8b4b4", "#c4b5fd", "#67e8f9"],
@@ -133,7 +178,8 @@ export const ORBS: DemoOrb[] = [
     delay: 1.3,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-mood__theme-impressionism-ey8blkMg.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-mood__theme-impressionism-ey8blkMg.webp",
+    src: "/orb-art/image.avif",
     alt: "Toy bunny",
     size: 104,
     colors: ["#e9d5ff", "#f472b6", "#fb923c"],
@@ -143,7 +189,8 @@ export const ORBS: DemoOrb[] = [
     delay: 0.15,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-habits__theme-inner-glow-O94q4YiW.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-habits__theme-inner-glow-O94q4YiW.webp",
+    src: "/orb-art/image.avif",
     alt: "Portal",
     size: 92,
     colors: ["#000", "#0f172a"],
@@ -154,7 +201,8 @@ export const ORBS: DemoOrb[] = [
     delay: 1,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-habits__theme-impressionism-dU4Qpmp3.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-habits__theme-impressionism-dU4Qpmp3.webp",
+    src: "/orb-art/image.avif",
     alt: "Hourglass",
     size: 78,
     colors: ["#ffedd5", "#fb923c", "#7c2d12"],
@@ -165,7 +213,8 @@ export const ORBS: DemoOrb[] = [
   },
   // tiny specks like in screenshot
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-gifts__theme-impressionism-CkWegL48.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-gifts__theme-impressionism-CkWegL48.webp",
+    src: "/orb-art/image.avif",
     alt: "Speck",
     size: 42,
     colors: ["#fef3c7", "#f59e0b"],
@@ -174,7 +223,8 @@ export const ORBS: DemoOrb[] = [
     intensity: 0.85,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-briefing__theme-velvet-sculpture-Wrawob1i.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-briefing__theme-velvet-sculpture-Wrawob1i.webp",
+    src: "/orb-art/image.avif",
     alt: "Speck 2",
     size: 48,
     colors: ["#a5f3fc", "#06b6d4"],
@@ -183,7 +233,8 @@ export const ORBS: DemoOrb[] = [
     intensity: 0.9,
   },
   {
-    src: "https://wabi.ai/_renderer/assets/app-wiki-briefing__theme-4us5p7-D-qUDOeJ.webp",
+    // src: "https://wabi.ai/_renderer/assets/app-wiki-briefing__theme-4us5p7-D-qUDOeJ.webp",
+    src: "/orb-art/image.avif",
     alt: "Speck 3",
     size: 34,
     colors: ["#ddd6fe", "#8b5cf6"],
@@ -192,6 +243,12 @@ export const ORBS: DemoOrb[] = [
     intensity: 0.85,
   },
 ];
+
+// Cycle every gallery orb through public/orb-art/1.jpeg, 2.jpeg, …
+export const ORBS: DemoOrb[] = RAW_ORBS.map((orb, index) => ({
+  ...orb,
+  src: orbArtImage(index),
+}));
 
 export default function OrbGallery() {
   return (

@@ -3,7 +3,7 @@
 import type { CSSProperties, RefObject } from "react";
 import { useEffect, useRef } from "react";
 
-import { ORBS } from "./OrbGallery";
+import { ORBS, orbArtImage } from "./OrbGallery";
 import styles from "./RadiatingOrbField.module.css";
 
 type RadiatingOrbFieldProps = {
@@ -68,22 +68,13 @@ type BubbleRenderer = {
 };
 
 export const SCENE_SOURCES = [
-  ...ORBS.map(({ src }, index) => {
-    if ([0, 4, 11].includes(index)) return "/orb-art/glass-flower.webp";
-    if ([2, 6, 12].includes(index)) return "/orb-art/amber-star.webp";
-    if ([1, 8, 10].includes(index)) return "/orb-art/chrome-loops.webp";
-    return src;
-  }),
-  // Saturated, high-chroma subjects read through a small fisheye lens. Faces
-  // and hazy landscapes turn to grey mush at 40-100px; dense florals, paint,
-  // and neon abstracts stay vivid like the reference bouquet.
-  "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=600&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1541701494587-cb58502866ab?w=600&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?w=600&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1557672172-298e090bd0f1?w=600&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1500463959177-e0869687df26?w=600&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600&auto=format&fit=crop&q=80",
+  ...ORBS.map(({ src }) => src),
+  // Extra slots for BUBBLES sources past ORBS.length — keep cycling orb-art
+  // so every hero/footer orb resolves to public/orb-art/1.jpeg, 2.jpeg, …
+  ...Array.from({ length: 6 }, (_, index) => orbArtImage(ORBS.length + index)),
 ] as const;
+
+export const ORB_EMISSION_INTERVAL_SECONDS = 0.22;
 
 const RADIATING_SIZE_SCALE = 1.24;
 
@@ -312,7 +303,10 @@ function bubbleSize(diameter: number) {
 }
 
 function imageSource(source: string) {
-  return source.startsWith("/orb-art/") ? source : `/api/orb-image?src=${encodeURIComponent(source)}`;
+  // Local public/ assets serve directly. Only remote https URLs go through
+  // the /api/orb-image proxy (which allow-lists specific hosts).
+  if (source.startsWith("/")) return source;
+  return `/api/orb-image?src=${encodeURIComponent(source)}`;
 }
 
 function clamp(value: number, minimum: number, maximum: number) {
@@ -551,7 +545,7 @@ function createBubbleRenderer(canvas: HTMLCanvasElement): BubbleRenderer | null 
         // featureless center (a nose, a grey patch). 1.02-1.32 keeps the full
         // vivid subject legible like the reference orbs.
         const sourcePath = SCENE_SOURCES[bubble.source % SCENE_SOURCES.length] ?? "";
-        gl.uniform1f(zoom, sourcePath.startsWith("/orb-art/") ? 1.02 : Math.min(bubble.zoom, 1.32));
+        gl.uniform1f(zoom, sourcePath.startsWith("/") ? 1.02 : Math.min(bubble.zoom, 1.32));
         gl.uniform1f(rotation, rotationValue);
         gl.uniform1f(textureReady, ready);
         gl.uniform1f(opacity, clamp(fadeIn * topFade, 0, 1));
@@ -626,7 +620,7 @@ function SceneBubble({ bubble, index }: { bubble: BubbleConfig; index: number })
           "--drift-y": `${bubble.driftY}px`,
           "--drift-duration": `${Math.max(1.4, bubble.duration * 0.16).toFixed(2)}s`,
           "--rotation": `${bubble.rotate ?? 0}deg`,
-          "--zoom": source.startsWith("/orb-art/") ? 1.02 : Math.min(bubble.zoom, 1.32),
+          "--zoom": source.startsWith("/") ? 1.02 : Math.min(bubble.zoom, 1.32),
           "--focus-x": `${bubble.focusX}%`,
           "--focus-y": `${bubble.focusY}%`,
           "--parallax-x": "0px",
@@ -645,6 +639,11 @@ function SceneBubble({ bubble, index }: { bubble: BubbleConfig; index: number })
               draggable={false}
               loading="eager"
               decoding="async"
+              onError={(event) => {
+                // A not-yet-added public/orb-art/N.jpeg falls back to the
+                // tone gradient instead of showing a broken-image icon.
+                event.currentTarget.style.display = "none";
+              }}
               style={{ objectPosition: `${bubble.focusX}% ${bubble.focusY}%` }}
             />
             <span className={styles.colorGrade} />
@@ -714,7 +713,7 @@ export default function RadiatingOrbField({
       // Stagger the first pass across the full flight window. Releasing the
       // whole pool in under a second creates one crowded burst, then leaves a
       // visible gap while every particle travels to the recycle boundary.
-      const spawnDelay = index * 0.22 + (index % 5) * 0.018;
+      const spawnDelay = index * ORB_EMISSION_INTERVAL_SECONDS + (index % 5) * 0.018;
       return {
         // In motion mode every particle is born inside the anchor. The authored
         // coordinates still provide its lane, while reduced-motion mode keeps

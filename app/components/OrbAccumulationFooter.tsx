@@ -76,6 +76,8 @@ function clamp(value: number, minimum: number, maximum: number) {
 }
 
 function imageSource(source: string) {
+  // Local public/ assets serve directly; only remote URLs need the proxy.
+  if (source.startsWith("/")) return source;
   return `/api/orb-image?src=${encodeURIComponent(source)}`;
 }
 
