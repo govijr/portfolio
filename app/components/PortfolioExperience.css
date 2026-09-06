@@ -26,6 +26,11 @@
   overflow: hidden;
 }
 
+.portfolio-page[data-entry="entered"] .portfolio-shell > * {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .portfolio-page[data-entry="entered"] .portfolio-shell {
   grid-template-rows: 1fr;
   margin-top: clamp(-380px, -45svh, -300px);

@@ -16,31 +16,45 @@ export type DemoOrb = {
   intensity?: number;
 };
 
-// Orb artwork lives in public/orb-art/ as 1.jpeg, 2.jpeg, …
-// To use more/fewer images: drop the file in public/orb-art/ and add or
-// remove its path here. The gallery, hero bouquet, and footer pile all cycle
-// through this list, so no other code changes are needed.
+// Orb artwork: vivid picks from imageory.in (public Supabase bucket).
+// To swap images, replace URLs here. The gallery, hero bouquet, and footer
+// pile all cycle through this list, so no other code changes are needed.
+// Remote URLs load via the /api/orb-image proxy (see its allow-list).
+const IMAGEORY =
+  "https://lyfsmqyastqqkhvmjpcb.supabase.co/storage/v1/object/public/gallery-images";
 export const ORB_ART_IMAGES = [
-  "/orb-art/1.webp",
-  "/orb-art/2.webp",
-  "/orb-art/3.webp",
-  "/orb-art/4.webp",
-  "/orb-art/5.webp",
-  "/orb-art/6.webp",
-  "/orb-art/7.webp",
-  "/orb-art/8.webp",
-  "/orb-art/9.webp",
-  "/orb-art/10.webp",
-  "/orb-art/11.webp",
-  "/orb-art/12.webp",
-  "/orb-art/13.webp",
-  "/orb-art/14.webp",
-  "/orb-art/15.webp",
-  "/orb-art/16.webp",
-  "/orb-art/17.webp",
-  "/orb-art/18.webp",
-  "/orb-art/19.webp",
-  "/orb-art/20.webp",
+  `${IMAGEORY}/Gradients/Chromatic-Void-Nebula.png`,
+  `${IMAGEORY}/Gradients/Luminous-Blue-to-Orange-Nebula-Ribbon.png`,
+  `${IMAGEORY}/Gradients/Luminous-Green-Wave-Folds.png`,
+  `${IMAGEORY}/Gradients/Soft-Magenta-Nebula-Glow.png`,
+  `${IMAGEORY}/Gradients/Teal-and-Crimson-Nebulae.png`,
+  `${IMAGEORY}/Gradients/Teal-and-Violet-Aurora-Ribbons.png`,
+  `${IMAGEORY}/Gradients/Abstract-Golden-Light-Column.png`,
+  `${IMAGEORY}/Gradients/Luminous-Planetary-Arc-in-Darkness.png`,
+  `${IMAGEORY}/Ethernal-flow/E1.png`,
+  `${IMAGEORY}/Ethernal-flow/E3.png`,
+  `${IMAGEORY}/Ethernal-flow/E5.png`,
+  `${IMAGEORY}/Ethernal-flow/E7.png`,
+  `${IMAGEORY}/Ethernal-flow/E9.png`,
+  `${IMAGEORY}/Ethernal-flow/E10.png`,
+  `${IMAGEORY}/Blue-cosmos/B2.jpg`,
+  `${IMAGEORY}/Blue-cosmos/B4.png`,
+  `${IMAGEORY}/Blue-cosmos/B7.png`,
+  `${IMAGEORY}/Blue-cosmos/B8.png`,
+  `${IMAGEORY}/Dark/Neon-Contrail-Through-the-Void.png`,
+  `${IMAGEORY}/Dark/Neon-Spaceplane-Ascending-Through-Light.png`,
+  `${IMAGEORY}/Dark/Ascendant-Starfighter-in-Blue-Halo.png`,
+  `${IMAGEORY}/Dark/Jet-Above-a-Luminous-Energy-Arc.png`,
+  `${IMAGEORY}/Flowers/Dreamy-Pastel-Tulip-Duo.png`,
+  `${IMAGEORY}/Flowers/Dreamy-Pink-and-White-Floral-Macro.png`,
+  `${IMAGEORY}/Flowers/Dreamy-Backlit-Lily-of-the-Valley-Blooms.png`,
+  `${IMAGEORY}/celestial-bloom/c1.png`,
+  `${IMAGEORY}/celestial-bloom/c5.png`,
+  `${IMAGEORY}/Abstract-landscape/A1.png`,
+  `${IMAGEORY}/Abstract-landscape/A3.png`,
+  `${IMAGEORY}/Surreal/1.png`,
+  `${IMAGEORY}/Surreal/2.png`,
+  `${IMAGEORY}/Whimsical/p72.png`,
 ];
 
 export function orbArtImage(index: number) {

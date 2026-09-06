@@ -3,7 +3,7 @@
 import type { CSSProperties, RefObject } from "react";
 import { useEffect, useRef } from "react";
 
-import { ORBS, orbArtImage } from "./OrbGallery";
+import { ORB_ART_IMAGES } from "./OrbGallery";
 import styles from "./RadiatingOrbField.module.css";
 
 type RadiatingOrbFieldProps = {
@@ -67,12 +67,10 @@ type BubbleRenderer = {
   render: (particles: ParticleState[], geometry: FieldGeometry, time: number) => void;
 };
 
-export const SCENE_SOURCES = [
-  ...ORBS.map(({ src }) => src),
-  // Extra slots for BUBBLES sources past ORBS.length — keep cycling orb-art
-  // so every hero/footer orb resolves to public/orb-art/1.jpeg, 2.jpeg, …
-  ...Array.from({ length: 6 }, (_, index) => orbArtImage(ORBS.length + index)),
-] as const;
+// Single source of truth: every hero/footer orb resolves to one of these.
+// BUBBLES sources below are spread across this list, so adding files to
+// ORB_ART_IMAGES automatically reduces repeats.
+export const SCENE_SOURCES = [...ORB_ART_IMAGES] as const;
 
 export const ORB_EMISSION_INTERVAL_SECONDS = 0.22;
 
@@ -150,8 +148,8 @@ void main() {
   float lowerSide = smoothstep(-0.26, 0.84, point.y);
   float magnification = 1.08 + depth * 0.16;
   vec2 bentPoint = point * (0.58 + depth * 0.54);
-  bentPoint.x *= 1.0 - edge * 0.08;
-  bentPoint.y *= 1.0 - edge * (0.13 + lowerSide * 0.10);
+  bentPoint.x *= 1.0 - edge * 0.16;
+  bentPoint.y *= 1.0 - edge * (0.22 + lowerSide * 0.14);
   bentPoint += normal.xy * (edge * 0.045 + fresnel * 0.035);
   vec2 tangent = vec2(-radial.y, radial.x);
   // Tiny wobble only — the old 0.018 amplitude bent the limb into wavy
@@ -212,8 +210,10 @@ void main() {
     (point - vec2(-0.34, -0.48)) / vec2(0.20, 0.065)
   ));
   // Depth crescent lives at the very limb only, so the face stays vivid while
-  // the edge still turns dark like a real marble.
+  // the edge still turns dark like a real marble. Weighted toward the bottom
+  // for the thick-glass crescent.
   float oppositeShade = smoothstep(0.68, 1.0, radius) * (0.22 + (1.0 - depth) * 0.55);
+  oppositeShade *= 0.55 + 0.45 * smoothstep(-0.2, 0.9, point.y);
   float innerThickness = smoothstep(0.60, 0.985, radius) * (0.54 + fresnel * 0.46);
   vec3 environment = mix(
     vec3(0.93, 0.95, 0.98),
@@ -231,9 +231,16 @@ void main() {
   // No neon fringe: the split above is sub-pixel, and the limb darkness below
   // gives the dimensional read. Adding channel differences back as light is
   // exactly what made the thin rainbow outline.
-  color += vec3(1.0) * (specular * 0.95 + upperLeft * 0.85 + rimSpecular * 0.42);
+  color += vec3(1.0) * (specular * 1.4 + upperLeft * 1.25 + rimSpecular * 0.6);
   color += vec3(0.88, 0.92, 0.98) * innerThickness * 0.16;
   color += vec3(0.95, 0.97, 1.0) * glassLimb * 0.12;
+
+  // Crisp glass edge: a bright inner rim ring plus a hairline outline so the
+  // marble reads as a sphere on light backgrounds, like the reference.
+  float rimRing = smoothstep(0.86, 0.965, radius) * (1.0 - smoothstep(0.965, 0.995, radius));
+  color += vec3(1.0) * rimRing * 0.55;
+  float limbOutline = smoothstep(0.972, 1.0, radius);
+  color = mix(color, vec3(0.10, 0.12, 0.18), limbOutline * 0.6);
 
   // Opaque marble: interior alpha is 1 so a front orb fully occludes whatever
   // is behind it (like the reference). Only the 1px anti-aliased limb feathers.
@@ -257,42 +264,61 @@ const BUBBLE_TONES: Record<BubbleTone, { a: [number, number, number]; b: [number
 // Keep the stream art-directed vertically, but let its lanes breathe across
 // the full field so the bubbles read as a wide constellation rather than a
 // compressed column.
-export const BUBBLES: BubbleConfig[] = [
+// Bubble layout (position, size, tone). Image assignment happens in the
+// spread below, not here — every entry gets a spread-out orb-art image.
+const RAW_BUBBLES: Array<Omit<BubbleConfig, "source">> = [
   // Cropped crown and dense upper bouquet.
-  { source: 20, x: 12, y: 1, size: 82, depth: 2, tone: "ink", zoom: 1.22, focusX: 46, focusY: 50, driftX: -5, driftY: 7, duration: 13.8, delay: 0.02, rotate: -8 },
-  { source: 0, x: 25, y: 6, size: 106, depth: 8, tone: "ember", zoom: 1.42, focusX: 50, focusY: 48, driftX: 6, driftY: -8, duration: 15.2, delay: 0.06, rotate: 4 },
-  { source: 22, x: 36, y: 0, size: 76, depth: 3, tone: "magenta", zoom: 1.22, focusX: 48, focusY: 54, driftX: 5, driftY: 5, duration: 12.4, delay: 0.11, rotate: -5 },
-  { source: 19, x: 47, y: 5, size: 94, depth: 6, tone: "prism", zoom: 1.24, focusX: 50, focusY: 48, driftX: -7, driftY: -5, duration: 14.5, delay: 0.04, rotate: 3 },
-  { source: 21, x: 58, y: 7, size: 110, depth: 10, tone: "molten", zoom: 1.22, focusX: 52, focusY: 50, driftX: 8, driftY: -6, duration: 16.2, delay: 0.08, rotate: 7 },
-  { source: 17, x: 69, y: 10, size: 112, depth: 9, tone: "ember", zoom: 1.2, focusX: 48, focusY: 40, driftX: -8, driftY: 7, duration: 15.6, delay: 0.13, rotate: -6 },
-  { source: 18, x: 80, y: 0, size: 94, depth: 4, tone: "violet", zoom: 1.2, focusX: 50, focusY: 38, driftX: 5, driftY: 5, duration: 13.3, delay: 0.05, rotate: 6 },
-  { source: 12, x: 93, y: 10, size: 88, depth: 5, tone: "electric", zoom: 1.6, focusX: 52, focusY: 48, driftX: -6, driftY: -7, duration: 14.2, delay: 0.16, rotate: 5 },
-  { source: 1, x: 28, y: 15, size: 80, depth: 11, tone: "ink", zoom: 1.58, focusX: 50, focusY: 50, driftX: -5, driftY: -5, duration: 13.1, delay: 0.15, rotate: -4 },
-  { source: 7, x: 41, y: 15, size: 118, depth: 13, tone: "molten", zoom: 1.5, focusX: 52, focusY: 51, driftX: 7, driftY: -8, duration: 16.8, delay: 0.10, rotate: 8 },
-  { source: 2, x: 53, y: 20, size: 92, depth: 12, tone: "ink", zoom: 1.62, focusX: 49, focusY: 48, driftX: -6, driftY: 6, duration: 14.7, delay: 0.18, rotate: -5 },
-  { source: 11, x: 64, y: 16, size: 116, depth: 14, tone: "ember", zoom: 1.54, focusX: 51, focusY: 51, driftX: 8, driftY: 6, duration: 17.4, delay: 0.12, rotate: 5 },
-  { source: 12, x: 55, y: 27, size: 54, depth: 15, tone: "electric", zoom: 1.66, focusX: 50, focusY: 48, driftX: -4, driftY: 5, duration: 12.8, delay: 0.20, rotate: 4 },
+  { x: 12, y: 1, size: 82, depth: 2, tone: "ink", zoom: 1.22, focusX: 46, focusY: 50, driftX: -5, driftY: 7, duration: 13.8, delay: 0.02, rotate: -8 },
+  { x: 25, y: 6, size: 106, depth: 8, tone: "ember", zoom: 1.42, focusX: 50, focusY: 48, driftX: 6, driftY: -8, duration: 15.2, delay: 0.06, rotate: 4 },
+  { x: 36, y: 0, size: 76, depth: 3, tone: "magenta", zoom: 1.22, focusX: 48, focusY: 54, driftX: 5, driftY: 5, duration: 12.4, delay: 0.11, rotate: -5 },
+  { x: 47, y: 5, size: 94, depth: 6, tone: "prism", zoom: 1.24, focusX: 50, focusY: 48, driftX: -7, driftY: -5, duration: 14.5, delay: 0.04, rotate: 3 },
+  { x: 58, y: 7, size: 110, depth: 10, tone: "molten", zoom: 1.22, focusX: 52, focusY: 50, driftX: 8, driftY: -6, duration: 16.2, delay: 0.08, rotate: 7 },
+  { x: 69, y: 10, size: 112, depth: 9, tone: "ember", zoom: 1.2, focusX: 48, focusY: 40, driftX: -8, driftY: 7, duration: 15.6, delay: 0.13, rotate: -6 },
+  { x: 80, y: 0, size: 94, depth: 4, tone: "violet", zoom: 1.2, focusX: 50, focusY: 38, driftX: 5, driftY: 5, duration: 13.3, delay: 0.05, rotate: 6 },
+  { x: 93, y: 10, size: 88, depth: 5, tone: "electric", zoom: 1.6, focusX: 52, focusY: 48, driftX: -6, driftY: -7, duration: 14.2, delay: 0.16, rotate: 5 },
+  { x: 28, y: 15, size: 80, depth: 11, tone: "ink", zoom: 1.58, focusX: 50, focusY: 50, driftX: -5, driftY: -5, duration: 13.1, delay: 0.15, rotate: -4 },
+  { x: 41, y: 15, size: 118, depth: 13, tone: "molten", zoom: 1.5, focusX: 52, focusY: 51, driftX: 7, driftY: -8, duration: 16.8, delay: 0.10, rotate: 8 },
+  { x: 53, y: 20, size: 92, depth: 12, tone: "ink", zoom: 1.62, focusX: 49, focusY: 48, driftX: -6, driftY: 6, duration: 14.7, delay: 0.18, rotate: -5 },
+  { x: 64, y: 16, size: 116, depth: 14, tone: "ember", zoom: 1.54, focusX: 51, focusY: 51, driftX: 8, driftY: 6, duration: 17.4, delay: 0.12, rotate: 5 },
+  { x: 55, y: 27, size: 54, depth: 15, tone: "electric", zoom: 1.66, focusX: 50, focusY: 48, driftX: -4, driftY: 5, duration: 12.8, delay: 0.20, rotate: 4 },
 
   // Lower cluster: asymmetric, tightly overlapping, and optically heavier.
-  { source: 5, x: 3, y: 36, size: 54, depth: 3, tone: "ember", zoom: 1.62, focusX: 52, focusY: 50, driftX: 6, driftY: -5, duration: 13.6, delay: 0.06, rotate: -8 },
-  { source: 16, x: 13, y: 36, size: 29, depth: 5, tone: "magenta", zoom: 1.72, focusX: 50, focusY: 50, driftX: -4, driftY: 6, duration: 10.8, delay: 0.17, rotate: 8 },
-  { source: 17, x: 22, y: 43, size: 78, depth: 8, tone: "electric", zoom: 1.22, focusX: 50, focusY: 38, driftX: 7, driftY: 7, duration: 15.4, delay: 0.10, rotate: -6 },
-  { source: 19, x: 32, y: 47, size: 80, depth: 11, tone: "molten", zoom: 1.24, focusX: 50, focusY: 50, driftX: -7, driftY: -6, duration: 14.8, delay: 0.15, rotate: 5 },
-  { source: 22, x: 44, y: 41, size: 92, depth: 7, tone: "violet", zoom: 1.22, focusX: 50, focusY: 49, driftX: 7, driftY: -8, duration: 16.5, delay: 0.08, rotate: -3 },
-  { source: 1, x: 40, y: 52, size: 70, depth: 14, tone: "ink", zoom: 1.66, focusX: 49, focusY: 50, driftX: -6, driftY: 6, duration: 13.9, delay: 0.21, rotate: 8 },
-  { source: 8, x: 51, y: 49, size: 98, depth: 16, tone: "ember", zoom: 1.5, focusX: 52, focusY: 49, driftX: 8, driftY: -7, duration: 17.1, delay: 0.13, rotate: -7 },
-  { source: 21, x: 59, y: 44, size: 94, depth: 10, tone: "magenta", zoom: 1.22, focusX: 50, focusY: 48, driftX: -8, driftY: -6, duration: 15.9, delay: 0.18, rotate: 6 },
-  { source: 2, x: 67, y: 48, size: 100, depth: 15, tone: "ink", zoom: 1.64, focusX: 48, focusY: 50, driftX: 7, driftY: 7, duration: 16.6, delay: 0.09, rotate: -5 },
-  { source: 10, x: 75, y: 43, size: 66, depth: 6, tone: "prism", zoom: 1.56, focusX: 50, focusY: 50, driftX: -5, driftY: 6, duration: 14.1, delay: 0.23, rotate: 7 },
+  { x: 3, y: 36, size: 54, depth: 3, tone: "ember", zoom: 1.62, focusX: 52, focusY: 50, driftX: 6, driftY: -5, duration: 13.6, delay: 0.06, rotate: -8 },
+  { x: 13, y: 36, size: 29, depth: 5, tone: "magenta", zoom: 1.72, focusX: 50, focusY: 50, driftX: -4, driftY: 6, duration: 10.8, delay: 0.17, rotate: 8 },
+  { x: 22, y: 43, size: 78, depth: 8, tone: "electric", zoom: 1.22, focusX: 50, focusY: 38, driftX: 7, driftY: 7, duration: 15.4, delay: 0.10, rotate: -6 },
+  { x: 32, y: 47, size: 80, depth: 11, tone: "molten", zoom: 1.24, focusX: 50, focusY: 50, driftX: -7, driftY: -6, duration: 14.8, delay: 0.15, rotate: 5 },
+  { x: 44, y: 41, size: 92, depth: 7, tone: "violet", zoom: 1.22, focusX: 50, focusY: 49, driftX: 7, driftY: -8, duration: 16.5, delay: 0.08, rotate: -3 },
+  { x: 40, y: 52, size: 70, depth: 14, tone: "ink", zoom: 1.66, focusX: 49, focusY: 50, driftX: -6, driftY: 6, duration: 13.9, delay: 0.21, rotate: 8 },
+  { x: 51, y: 49, size: 98, depth: 16, tone: "ember", zoom: 1.5, focusX: 52, focusY: 49, driftX: 8, driftY: -7, duration: 17.1, delay: 0.13, rotate: -7 },
+  { x: 59, y: 44, size: 94, depth: 10, tone: "magenta", zoom: 1.22, focusX: 50, focusY: 48, driftX: -8, driftY: -6, duration: 15.9, delay: 0.18, rotate: 6 },
+  { x: 67, y: 48, size: 100, depth: 15, tone: "ink", zoom: 1.64, focusX: 48, focusY: 50, driftX: 7, driftY: 7, duration: 16.6, delay: 0.09, rotate: -5 },
+  { x: 75, y: 43, size: 66, depth: 6, tone: "prism", zoom: 1.56, focusX: 50, focusY: 50, driftX: -5, driftY: 6, duration: 14.1, delay: 0.23, rotate: 7 },
 
   // Tapered satellites pointing toward the white hero orb.
-  { source: 7, x: 51, y: 59, size: 54, depth: 9, tone: "ink", zoom: 1.66, focusX: 50, focusY: 50, driftX: 5, driftY: -7, duration: 13.2, delay: 0.14, rotate: -7 },
-  { source: 15, x: 63, y: 59, size: 38, depth: 8, tone: "electric", zoom: 1.66, focusX: 50, focusY: 48, driftX: -6, driftY: 7, duration: 11.8, delay: 0.24, rotate: 7 },
-  { source: 14, x: 45, y: 66, size: 21, depth: 13, tone: "ember", zoom: 1.78, focusX: 50, focusY: 50, driftX: 4, driftY: -6, duration: 10.9, delay: 0.18, rotate: -8 },
-  { source: 16, x: 60, y: 66, size: 18, depth: 12, tone: "magenta", zoom: 1.8, focusX: 50, focusY: 50, driftX: -4, driftY: 6, duration: 10.4, delay: 0.27, rotate: 8 },
-  { source: 13, x: 56, y: 62, size: 13, depth: 16, tone: "molten", zoom: 1.84, focusX: 50, focusY: 50, driftX: 3, driftY: -5, duration: 9.8, delay: 0.22, rotate: -6 },
-  { source: 12, x: 52, y: 68, size: 9, depth: 14, tone: "electric", zoom: 1.9, focusX: 50, focusY: 50, driftX: -3, driftY: 4, duration: 9.2, delay: 0.29, rotate: 6 },
+  { x: 51, y: 59, size: 54, depth: 9, tone: "ink", zoom: 1.66, focusX: 50, focusY: 50, driftX: 5, driftY: -7, duration: 13.2, delay: 0.14, rotate: -7 },
+  { x: 63, y: 59, size: 38, depth: 8, tone: "electric", zoom: 1.66, focusX: 50, focusY: 48, driftX: -6, driftY: 7, duration: 11.8, delay: 0.24, rotate: 7 },
+  { x: 45, y: 66, size: 21, depth: 13, tone: "ember", zoom: 1.78, focusX: 50, focusY: 50, driftX: 4, driftY: -6, duration: 10.9, delay: 0.18, rotate: -8 },
+  { x: 60, y: 66, size: 18, depth: 12, tone: "magenta", zoom: 1.8, focusX: 50, focusY: 50, driftX: -4, driftY: 6, duration: 10.4, delay: 0.27, rotate: 8 },
+  { x: 56, y: 62, size: 13, depth: 16, tone: "molten", zoom: 1.84, focusX: 50, focusY: 50, driftX: 3, driftY: -5, duration: 9.8, delay: 0.22, rotate: -6 },
+  { x: 52, y: 68, size: 9, depth: 14, tone: "electric", zoom: 1.9, focusX: 50, focusY: 50, driftX: -3, driftY: 4, duration: 9.2, delay: 0.29, rotate: 6 },
 ];
+
+function spreadSource(index: number, imageCount: number) {
+  // A stride coprime to the image count guarantees neighboring bubbles never
+  // share an image. With more bubbles than images, the unavoidable duplicates
+  // land imageCount positions apart (crown vs. satellites), never side by
+  // side. Adding images to ORB_ART_IMAGES automatically reduces repeats —
+  // at 30+ images every bubble is unique with no change here.
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  let stride = 7;
+  while (gcd(stride, imageCount) !== 1) stride += 1;
+  return (index * stride) % imageCount;
+}
+
+export const BUBBLES: BubbleConfig[] = RAW_BUBBLES.map((bubble, index) => ({
+  ...bubble,
+  source: spreadSource(index, ORB_ART_IMAGES.length),
+}));
 
 function bubbleSize(diameter: number) {
   const scaledDiameter = diameter * RADIATING_SIZE_SCALE;

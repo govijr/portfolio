@@ -13,8 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Govi — full-stack, unfortunately",
-  description: "Govi builds things on computers and occasionally ships them.",
+  title: "govi — full-stack, unfortunately",
+  description:
+    "i build things on computers. full-stack, unfortunately. rust, c++, python, react, swift, and whatever else the project needed.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

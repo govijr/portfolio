@@ -1,6 +1,10 @@
 const ALLOWED_SOURCES = [
   { host: "wabi.ai", pathPrefix: "/_renderer/assets/" },
   { host: "images.unsplash.com", pathPrefix: "/photo-" },
+  {
+    host: "lyfsmqyastqqkhvmjpcb.supabase.co",
+    pathPrefix: "/storage/v1/object/public/gallery-images/",
+  },
 ] as const;
 
 export async function GET(request: Request) {

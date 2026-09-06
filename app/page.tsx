@@ -1,3 +1,9 @@
+import {
+  getGitHubStreak,
+  GITHUB_USERNAME,
+  type ContributionDay,
+  type GitHubStreak,
+} from "../lib/github-streak";
 import PortfolioExperience from "./components/PortfolioExperience";
 
 type Tick = {
@@ -56,64 +62,114 @@ const CATEGORY_DOT: Record<string, string> = {
 
 type IndexItem = {
   title: string;
-  description: string;
+  description?: string;
   href?: string;
   category: string;
   disabled?: boolean;
 };
 
-const FEATURED: IndexItem[] = [
+const COOKING: IndexItem[] = [
   {
-    title: "The Repository",
-    description: "Resources and essays about developing delightful web apps",
-    href: "/repository",
-    category: "repository",
+    title: "a very cool stealth project",
+    description: "locked. launching later.",
+    category: "personal",
+    disabled: true,
   },
   {
-    title: "Regular Gallery",
-    description: "A collection of art that I've created or collected",
+    title: "another very cool stealth project",
+    description: "also locked. also later.",
+    category: "personal",
+    disabled: true,
+  },
+  {
+    title: "yet another suspiciously cool stealth project",
+    description: "you get the idea.",
+    category: "personal",
+    disabled: true,
+  },
+  {
+    title: "something else",
+    description: "stealth, still.",
+    category: "personal",
+    disabled: true,
+  },
+  {
+    title: "more soon™",
+    description: "launching them one by one.",
     category: "gallery",
     disabled: true,
   },
 ];
 
-const WRITING: IndexItem[] = [
-  {
-    title: "Design Engineering",
-    description:
-      "What design engineering is, how it's changed, and where it's going",
-    href: "/s/design-engineering",
-    category: "personal",
-  },
-  {
-    title: "Agent-Native Coding Environments",
-    description:
-      "Building coding environments that are designed for agentic programming",
-    href: "/repository/agent-native-coding-environments",
-    category: "repository",
-  },
-  {
-    title: "A System of Simple Heuristics & Philosophies",
-    description:
-      "How I think about time, opportunities, relationships, life and more",
-    href: "/s/heuristics",
-    category: "personal",
-  },
-  {
-    title: "Song of the Day",
-    description:
-      "Music I listen to day-to-day, selected by myself or algorithmically",
-    href: "/song-of-the-day",
-    category: "personal",
-  },
+const SOCIALS = [
+  { label: "email", href: "mailto:hello@example.com" },
+  { label: "x", href: "https://x.com/" },
+  { label: "github", href: `https://github.com/${GITHUB_USERNAME}` },
 ];
 
-const SOCIALS = [
-  { label: "Email", href: "mailto:hello@example.com" },
-  { label: "LinkedIn", href: "https://www.linkedin.com/" },
-  { label: "X", href: "https://x.com/" },
-  { label: "Github", href: "https://github.com/" },
-];
+const LEVEL_OPACITY = [1, 0.4, 0.58, 0.78, 1];
+const TICK_ROTATES = [0, 5, 0, -5];
+
+function ContributionTicks({ days }: { days: ContributionDay[] }) {
+  return (
+    <div className="flex items-center justify-between">
+      {days.map((day, index) => {
+        const empty = day.count === 0;
+        return (
+          <span
+            key={day.date}
+            title={`${day.date}: ${day.count} contribution${day.count === 1 ? "" : "s"}`}
+            className={`block h-9 w-[2px] rounded-full lg:w-[3px] ${
+              empty ? "bg-[rgba(23,25,29,0.12)]" : "bg-[#17191d]"
+            }`}
+            style={{
+              opacity: empty ? 1 : LEVEL_OPACITY[day.level] ?? 1,
+              rotate: empty
+                ? "0deg"
+                : `${TICK_ROTATES[index % TICK_ROTATES.length]}deg`,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function DecorativeTicks() {
+  return (
+    <div className="flex items-center justify-between" aria-hidden="true">
+      {ACTIVE_TICKS.map((tick, index) => (
+        <span
+          key={`active-${index}`}
+          className="block h-9 w-[2px] rounded-full bg-[#17191d] lg:w-[3px]"
+          style={{
+            opacity: tick.opacity,
+            rotate: `${tick.rotate}deg`,
+          }}
+        />
+      ))}
+      {Array.from({ length: MUTED_TICK_COUNT }).map((_, index) => (
+        <span
+          key={`muted-${index}`}
+          className="block h-9 w-[2px] rounded-full bg-[rgba(23,25,29,0.12)] lg:w-[3px]"
+        />
+      ))}
+    </div>
+  );
+}
+
+function streakLabel(streak: GitHubStreak) {
+  const current =
+    streak.current <= 0
+      ? "no github streak — yet"
+      : streak.current === 1
+        ? "1 day github streak"
+        : `${streak.current} day github streak`;
+
+  return streak.longest > streak.current
+    ? `${current} · ${streak.longest} best this year`
+    : current;
+}
 
 function CategoryDot({ category }: { category: string }) {
   return (
@@ -139,7 +195,9 @@ function IndexRow({ item }: { item: IndexItem }) {
           <CategoryDot category={item.category} />
         </span>
       </p>
-      <p className="text-[rgba(23,25,29,0.62)]">{item.description}</p>
+      {item.description ? (
+        <p className="text-[rgba(23,25,29,0.62)]">{item.description}</p>
+      ) : null}
     </>
   );
 
@@ -164,65 +222,116 @@ function IndexRow({ item }: { item: IndexItem }) {
   );
 }
 
-export default function Home() {
+export default async function Home() {
+  const streak = await getGitHubStreak();
+
   return (
     <PortfolioExperience>
-      <main className="min-h-0 overflow-hidden px-5 max-[620px]:px-4">
+      <main className="min-h-0 overflow-y-auto px-5 max-[620px]:px-4">
         <div className="mx-auto flex min-h-screen w-full max-w-xl grow flex-col px-4 py-20">
           <div className="relative flex flex-col gap-4">
             <span
-              aria-label="Available"
-              title="Available"
+              aria-label="occasionally available for freelance"
+              title="occasionally available"
               className="absolute top-1 right-0 size-[11px] rounded-[3px] bg-[#17191d]"
             />
             <h2 className="pr-6 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] text-[#17191d]">
-              Govi
+              hi, i&apos;m govi.
             </h2>
             <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-              Full-stack, unfortunately. I build things on computers and
-              occasionally ship them.
+              i build things on computers.
+            </p>
+            <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+              i&apos;m a full-stack dev. like, unfortunately,{" "}
+              <em>actually</em> full-stack.
+            </p>
+            <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+              i&apos;ve built low-level stuff in rust &amp; c++, ml stuff in
+              python, web apps in react/typescript, mobile apps in react native
+              &amp; swiftui, macos apps in swift... and a bunch of other things
+              i&apos;ve probably forgotten.
+            </p>
+            <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+              technically i&apos;m an ML graduate too. from a very average
+              university :)
             </p>
           </div>
 
-          <div className="py-10 lg:py-12" aria-hidden="true">
-            <div className="flex items-center justify-between">
-              {ACTIVE_TICKS.map((tick, index) => (
-                <span
-                  key={`active-${index}`}
-                  className="block h-9 w-[2px] rounded-full bg-[#17191d] lg:w-[3px]"
-                  style={{
-                    opacity: tick.opacity,
-                    rotate: `${tick.rotate}deg`,
-                  }}
-                />
-              ))}
-              {Array.from({ length: MUTED_TICK_COUNT }).map((_, index) => (
-                <span
-                  key={`muted-${index}`}
-                  className="block h-9 w-[2px] rounded-full bg-[rgba(23,25,29,0.12)] lg:w-[3px]"
-                />
-              ))}
-            </div>
+          <div className="flex flex-col gap-3 py-10 lg:py-12">
+            {streak ? (
+              <ContributionTicks days={streak.recent} />
+            ) : (
+              <DecorativeTicks />
+            )}
+            {streak ? (
+              <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.46)]">
+                {streakLabel(streak)}
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-10 lg:gap-12">
-            <ul className="grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2">
-              {FEATURED.map((item) => (
-                <li key={item.title}>
-                  <IndexRow item={item} />
-                </li>
-              ))}
-            </ul>
+            <div className="flex flex-col gap-4">
+              <p className="text-[#17191d]">some lore</p>
+              <div className="flex flex-col gap-3 text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+                <p>
+                  i graduated, got my first swe job at payy.link, and then got
+                  laid off 9 months later.
+                </p>
+                <p>
+                  naturally, i spent my severance travelling around asia because
+                  why not?
+                </p>
+                <p>somehow i never really stopped travelling.</p>
+                <p>but i&apos;m back to building. a lot.</p>
+                <p>
+                  these days i&apos;d rather bet on myself, so i&apos;m working
+                  on a bunch of things of my own.
+                </p>
+              </div>
+            </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d]">Writing</p>
+              <p className="text-[#17191d]">currently cooking</p>
               <ul className="flex list-none flex-col gap-4 p-0">
-                {WRITING.map((item) => (
+                {COOKING.map((item) => (
                   <li key={item.title}>
                     <IndexRow item={item} />
                   </li>
                 ))}
               </ul>
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <p className="text-[#17191d]">things that escaped stealth</p>
+              <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+                nothing public yet. i&apos;m building quite a few things in
+                stealth right now and i&apos;ll launch them one by one.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <p className="text-[#17191d]">i&apos;ve built with</p>
+              <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+                rust · c++ · python · pytorch · react · typescript · react
+                native · swift · swiftui · postgres · and whatever else the
+                project needed
+              </p>
+              <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+                i don&apos;t particularly care what the stack is. i just like
+                figuring out how things work and shipping them.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <p className="text-[#17191d]">pay me to build something</p>
+              <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+                despite everything above, i&apos;m occasionally available for
+                freelance work.
+              </p>
+              <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+                if you have something interesting to build, say hi :)
+              </p>
             </div>
           </div>
 
