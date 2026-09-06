@@ -1,9 +1,5 @@
-import {
-  getGitHubStreak,
-  GITHUB_USERNAME,
-  type ContributionDay,
-  type GitHubStreak,
-} from "../lib/github-streak";
+import { getGitHubStreak, GITHUB_USERNAME } from "../lib/github-streak";
+import ContributionGraph from "./components/ContributionGraph";
 import PortfolioExperience from "./components/PortfolioExperience";
 
 type Tick = {
@@ -107,34 +103,6 @@ const SOCIALS = [
   { label: "github", href: `https://github.com/${GITHUB_USERNAME}` },
 ];
 
-const LEVEL_OPACITY = [1, 0.4, 0.58, 0.78, 1];
-const TICK_ROTATES = [0, 5, 0, -5];
-
-function ContributionTicks({ days }: { days: ContributionDay[] }) {
-  return (
-    <div className="flex items-center justify-between">
-      {days.map((day, index) => {
-        const empty = day.count === 0;
-        return (
-          <span
-            key={day.date}
-            title={`${day.date}: ${day.count} contribution${day.count === 1 ? "" : "s"}`}
-            className={`block h-9 w-[2px] rounded-full lg:w-[3px] ${
-              empty ? "bg-[rgba(23,25,29,0.12)]" : "bg-[#17191d]"
-            }`}
-            style={{
-              opacity: empty ? 1 : LEVEL_OPACITY[day.level] ?? 1,
-              rotate: empty
-                ? "0deg"
-                : `${TICK_ROTATES[index % TICK_ROTATES.length]}deg`,
-            }}
-          />
-        );
-      })}
-    </div>
-  );
-}
-
 function DecorativeTicks() {
   return (
     <div className="flex items-center justify-between" aria-hidden="true">
@@ -156,19 +124,6 @@ function DecorativeTicks() {
       ))}
     </div>
   );
-}
-
-function streakLabel(streak: GitHubStreak) {
-  const current =
-    streak.current <= 0
-      ? "no github streak — yet"
-      : streak.current === 1
-        ? "1 day github streak"
-        : `${streak.current} day github streak`;
-
-  return streak.longest > streak.current
-    ? `${current} · ${streak.longest} best this year`
-    : current;
 }
 
 function CategoryDot({ category }: { category: string }) {
@@ -259,15 +214,10 @@ export default async function Home() {
 
           <div className="flex flex-col gap-3 py-10 lg:py-12">
             {streak ? (
-              <ContributionTicks days={streak.recent} />
+              <ContributionGraph streak={streak} />
             ) : (
               <DecorativeTicks />
             )}
-            {streak ? (
-              <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.46)]">
-                {streakLabel(streak)}
-              </p>
-            ) : null}
           </div>
 
           <div className="flex flex-col gap-10 lg:gap-12">

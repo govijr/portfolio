@@ -6,14 +6,29 @@ export type ContributionDay = {
   level: number;
 };
 
+export type ContributionWeek = {
+  start: string;
+  end: string;
+  total: number;
+  level: number;
+  days: ContributionDay[];
+};
+
 export type GitHubStreak = {
   current: number;
   longest: number;
   totalYear: number;
+  commits: number;
+  issues: number;
+  prs: number;
+  reviews: number;
+  repos: number;
   recent: ContributionDay[];
+  weeks: ContributionWeek[];
 };
 
 const RECENT_DAY_COUNT = 52;
+const RECENT_WEEK_COUNT = 52;
 
 const LEVEL: Record<string, number> = {
   NONE: 0,
@@ -37,6 +52,11 @@ type GraphQLResponse = {
           totalContributions: number;
           weeks: { contributionDays: GraphQLDay[] }[];
         };
+        totalCommitContributions: number;
+        totalIssueContributions: number;
+        totalPullRequestContributions: number;
+        totalPullRequestReviewContributions: number;
+        totalRepositoriesWithContributedCommits: number;
       };
     };
   };
@@ -100,6 +120,11 @@ export async function getGitHubStreak(): Promise<GitHubStreak | null> {
                   }
                 }
               }
+              totalCommitContributions
+              totalIssueContributions
+              totalPullRequestContributions
+              totalPullRequestReviewContributions
+              totalRepositoriesWithContributedCommits
             }
           }
         }
@@ -113,9 +138,9 @@ export async function getGitHubStreak(): Promise<GitHubStreak | null> {
   if (!response.ok) return null;
 
   const body = (await response.json()) as GraphQLResponse;
-  const calendar =
-    body.data?.user?.contributionsCollection?.contributionCalendar;
-  if (!calendar || body.errors?.length) return null;
+  const collection = body.data?.user?.contributionsCollection;
+  const calendar = collection?.contributionCalendar;
+  if (!calendar || !collection || body.errors?.length) return null;
 
   const days: ContributionDay[] = calendar.weeks.flatMap((week) =>
     week.contributionDays.map((day) => ({
@@ -127,10 +152,45 @@ export async function getGitHubStreak(): Promise<GitHubStreak | null> {
 
   if (days.length === 0) return null;
 
+  const allWeeks: ContributionWeek[] = calendar.weeks
+    .map((week) => {
+      const weekDays = week.contributionDays.map((day) => ({
+        date: day.date,
+        count: day.contributionCount,
+        level: LEVEL[day.contributionLevel] ?? 0,
+      }));
+      if (weekDays.length === 0) return null;
+      return {
+        start: weekDays[0].date,
+        end: weekDays[weekDays.length - 1].date,
+        total: weekDays.reduce((sum, day) => sum + day.count, 0),
+        level: 0,
+        days: weekDays,
+      };
+    })
+    .filter((week): week is ContributionWeek => week !== null);
+
+  const weeks = allWeeks.slice(-RECENT_WEEK_COUNT);
+  const maxWeekTotal = weeks.reduce((max, week) => Math.max(max, week.total), 0);
+  for (const week of weeks) {
+    if (week.total <= 0 || maxWeekTotal <= 0) {
+      week.level = 0;
+    } else {
+      const ratio = week.total / maxWeekTotal;
+      week.level = ratio > 0.75 ? 4 : ratio > 0.5 ? 3 : ratio > 0.25 ? 2 : 1;
+    }
+  }
+
   return {
     current: currentStreak(days),
     longest: longestStreak(days),
     totalYear: calendar.totalContributions,
+    commits: collection.totalCommitContributions ?? 0,
+    issues: collection.totalIssueContributions ?? 0,
+    prs: collection.totalPullRequestContributions ?? 0,
+    reviews: collection.totalPullRequestReviewContributions ?? 0,
+    repos: collection.totalRepositoriesWithContributedCommits ?? 0,
     recent: days.slice(-RECENT_DAY_COUNT),
+    weeks,
   };
 }
