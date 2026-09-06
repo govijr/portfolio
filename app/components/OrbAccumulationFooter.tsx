@@ -95,6 +95,53 @@ function readFieldSize(field: HTMLDivElement): FieldSize | null {
   return { width: rect.width, height: rect.height };
 }
 
+// Tuned to feel like glass marbles: strong gravity, thin air, grippy
+// contacts, and rolling resistance instead of syrupy global damping.
+const GRAVITY = 2300;
+const AIR_DRAG_X = 0.55;
+const AIR_DRAG_Y = 0.92;
+const AIR_SPIN_DAMPING = 0.5;
+const WALL_RESTITUTION = 0.55;
+const FLOOR_RESTITUTION = 0.5;
+const FLOOR_BOUNCE_THRESHOLD = 110;
+const CONTACT_RESTITUTION = 0.32;
+const CONTACT_FRICTION = 0.3;
+const ROLLING_RESISTANCE = 0.05;
+const SETTLE_SPEED = 150;
+const SETTLE_SPIN = 130;
+const SETTLE_REST_TIME = 0.3;
+const PILE_HEADROOM = 150;
+const FIELD_MIN_HEIGHT = 300;
+
+type Support = {
+  index: number;
+  x: number;
+  y: number;
+  size: number;
+};
+
+function isSupported(
+  supports: Support[],
+  fieldSize: FieldSize,
+  index: number,
+  x: number,
+  y: number,
+  size: number,
+) {
+  if (y + size >= fieldSize.height - 1) return true;
+  const centerX = x + size * 0.5;
+  const centerY = y + size * 0.5;
+  for (let otherIndex = 0; otherIndex < supports.length; otherIndex += 1) {
+    const other = supports[otherIndex];
+    if (other.index === index || centerY >= other.y) continue;
+    const dx = centerX - other.x;
+    const dy = centerY - other.y;
+    const maxDist = (size + other.size) * 0.5 + 12;
+    if (dx * dx + dy * dy <= maxDist * maxDist) return true;
+  }
+  return false;
+}
+
 export default function OrbAccumulationFooter() {
   const fieldRef = useRef<HTMLDivElement>(null);
   const orbRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -104,20 +151,37 @@ export default function OrbAccumulationFooter() {
   const frameRef = useRef<number | null>(null);
   const lastFrameTimeRef = useRef<number | null>(null);
   const animateRef = useRef<(now: number) => void>(() => undefined);
-  const hasDroppedRef = useRef(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  // Last applied motion state per orb ("dragging" | "settled" | "flying").
+  // zIndex / dataset / cheap-paint flags are only touched on transitions —
+  // the per-frame hot path writes transform alone.
+  const motionStateRef = useRef<string[]>([]);
 
   const renderOrbs = useCallback(() => {
+    const states = motionStateRef.current;
     motionsRef.current.forEach((motion, index) => {
       const orb = orbRefs.current[index];
       if (!orb) return;
-      orb.style.transform = `translate3d(${motion.x.toFixed(2)}px, ${motion.y.toFixed(2)}px, 0) rotate(${motion.rotation.toFixed(2)}deg)`;
+      orb.style.transform = `translate3d(${motion.x.toFixed(1)}px, ${motion.y.toFixed(1)}px, 0) rotate(${motion.rotation.toFixed(1)}deg)`;
+      const state = motion.grabbed
+        ? "dragging"
+        : motion.settled
+          ? "settled"
+          : "flying";
+      if (states[index] === state) return;
+      states[index] = state;
       orb.style.zIndex = motion.grabbed
         ? "100"
         : String(10 + index + (motion.settled ? 0 : 40));
-      orb.dataset.motion = motion.grabbed
-        ? "dragging"
-        : motion.settled ? "settled" : "flying";
+      orb.dataset.motion = state;
+      // While an orb moves, drop its most expensive paint work
+      // (backdrop sampling, drop shadows). Restored on settle.
+      const inner = orb.firstElementChild as HTMLElement | null;
+      if (state === "settled") {
+        inner?.removeAttribute("data-cheap");
+      } else {
+        inner?.setAttribute("data-cheap", "true");
+      }
     });
   }, []);
 
@@ -129,48 +193,48 @@ export default function OrbAccumulationFooter() {
     lastFrameTimeRef.current = null;
   }, []);
 
-  const animate = useCallback((now: number) => {
-    const field = fieldRef.current;
+  // Advances the simulation one step. Shared by the rAF loop and the
+  // instant pre-settle on mount. Returns true while anything still moves.
+  const stepPhysics = useCallback((delta: number) => {
     const fieldSize = fieldSizeRef.current;
-    if (!field || !fieldSize) {
-      stopAnimation();
-      return;
-    }
+    if (!fieldSize) return false;
 
-    const previousTime = lastFrameTimeRef.current ?? now;
-    const delta = clamp((now - previousTime) / 1000, 0, 0.034);
-    lastFrameTimeRef.current = now;
     motionsRef.current.forEach((motion) => {
       if (motion.grabbed || motion.settled) return;
 
-      motion.velocityY += 1120 * delta;
+      motion.velocityY += GRAVITY * delta;
       motion.x += motion.velocityX * delta;
       motion.y += motion.velocityY * delta;
       motion.rotation += motion.angularVelocity * delta;
-      motion.velocityX *= Math.pow(0.18, delta);
-      motion.velocityY *= Math.pow(0.46, delta);
-      motion.angularVelocity *= Math.pow(0.2, delta);
+      // Thin air: barely slows flight; rolling resistance stops piles.
+      motion.velocityX *= Math.pow(AIR_DRAG_X, delta);
+      motion.velocityY *= Math.pow(AIR_DRAG_Y, delta);
+      motion.angularVelocity *= Math.pow(AIR_SPIN_DAMPING, delta);
 
+      const radius = Math.max(motion.size * 0.5, 1);
       if (motion.x < 0) {
         motion.x = 0;
-        motion.velocityX = Math.abs(motion.velocityX) * 0.68;
+        motion.velocityX = Math.abs(motion.velocityX) * WALL_RESTITUTION;
+        motion.angularVelocity += ((motion.velocityY / radius) * 57.2958) * 0.2;
       } else if (motion.x + motion.size > fieldSize.width) {
         motion.x = fieldSize.width - motion.size;
-        motion.velocityX = -Math.abs(motion.velocityX) * 0.68;
+        motion.velocityX = -Math.abs(motion.velocityX) * WALL_RESTITUTION;
+        motion.angularVelocity -= ((motion.velocityY / radius) * 57.2958) * 0.2;
       }
 
       if (motion.y < 0) {
         motion.y = 0;
-        motion.velocityY = Math.abs(motion.velocityY) * 0.64;
+        motion.velocityY = Math.abs(motion.velocityY) * WALL_RESTITUTION;
       } else if (motion.y + motion.size > fieldSize.height - 1) {
         motion.y = fieldSize.height - motion.size;
-        if (Math.abs(motion.velocityY) > 100) {
+        if (Math.abs(motion.velocityY) > FLOOR_BOUNCE_THRESHOLD) {
           motion.restTime = 0;
-          motion.velocityY = -Math.abs(motion.velocityY) * 0.54;
+          motion.velocityY = -Math.abs(motion.velocityY) * FLOOR_RESTITUTION;
+          // Bounces pick up rolling spin from sideways motion.
+          motion.angularVelocity +=
+            ((motion.velocityX / radius) * 57.2958 - motion.angularVelocity) * 0.35;
         } else {
           motion.velocityY = 0;
-          motion.velocityX *= Math.pow(0.08, delta);
-          motion.angularVelocity *= Math.pow(0.06, delta);
         }
       }
     });
@@ -186,9 +250,11 @@ export default function OrbAccumulationFooter() {
 
         const distanceX = (secondOrb.x + secondOrb.size * 0.5) - (firstOrb.x + firstOrb.size * 0.5);
         const distanceY = (secondOrb.y + secondOrb.size * 0.5) - (firstOrb.y + firstOrb.size * 0.5);
-        const distance = Math.hypot(distanceX, distanceY);
         const minimumDistance = (firstOrb.size + secondOrb.size) * 0.5;
-        if (distance >= minimumDistance) continue;
+        // Broad phase on squared distance — skips the sqrt for separated pairs.
+        const distSq = distanceX * distanceX + distanceY * distanceY;
+        if (distSq >= minimumDistance * minimumDistance) continue;
+        const distance = Math.sqrt(distSq);
 
         const normalX = distance > 0.001 ? distanceX / distance : 1;
         const normalY = distance > 0.001 ? distanceY / distance : 0;
@@ -223,7 +289,7 @@ export default function OrbAccumulationFooter() {
         secondOrb.y += normalY * separation * (secondInverseMass / inverseMassTotal);
 
         if (normalVelocity >= 0) continue;
-        const normalImpulse = -(1 + 0.42) * normalVelocity / inverseMassTotal;
+        const normalImpulse = -(1 + CONTACT_RESTITUTION) * normalVelocity / inverseMassTotal;
         firstOrb.velocityX -= normalImpulse * normalX * firstInverseMass;
         firstOrb.velocityY -= normalImpulse * normalY * firstInverseMass;
         secondOrb.velocityX += normalImpulse * normalX * secondInverseMass;
@@ -234,8 +300,8 @@ export default function OrbAccumulationFooter() {
         const tangentVelocity = relativeVelocityX * tangentX + relativeVelocityY * tangentY;
         const tangentImpulse = clamp(
           -tangentVelocity / inverseMassTotal,
-          -normalImpulse * 0.12,
-          normalImpulse * 0.12,
+          -normalImpulse * CONTACT_FRICTION,
+          normalImpulse * CONTACT_FRICTION,
         );
         firstOrb.velocityX -= tangentImpulse * tangentX * firstInverseMass;
         firstOrb.velocityY -= tangentImpulse * tangentY * firstInverseMass;
@@ -250,27 +316,70 @@ export default function OrbAccumulationFooter() {
       motion.y = clamp(motion.y, 0, Math.max(0, fieldSize.height - motion.size));
     });
 
+    // Settled + held orbs never move mid-frame: snapshot once as anchors.
+    const supports: Support[] = [];
+    let anyAwake = false;
+    motionsRef.current.forEach((motion, motionIndex) => {
+      if (motion.grabbed || motion.settled) {
+        supports.push({
+          index: motionIndex,
+          x: motion.x + motion.size * 0.5,
+          y: motion.y + motion.size * 0.5,
+          size: motion.size,
+        });
+      } else {
+        anyAwake = true;
+      }
+    });
+
+    // While anything moves, orbs that lost their perch (e.g. the orb below
+    // was dragged out) wake up instead of hovering mid-air.
+    if (anyAwake) {
+      motionsRef.current.forEach((motion, motionIndex) => {
+        if (motion.grabbed || !motion.settled) return;
+        if (
+          isSupported(
+            supports,
+            fieldSize,
+            motionIndex,
+            motion.x,
+            motion.y,
+            motion.size,
+          )
+        ) {
+          return;
+        }
+        motion.settled = false;
+        motion.restTime = 0;
+      });
+    }
+
     motionsRef.current.forEach((motion, motionIndex) => {
       if (motion.grabbed || motion.settled) return;
-      const centerX = motion.x + motion.size * 0.5;
-      const centerY = motion.y + motion.size * 0.5;
-      const supported = motion.y + motion.size >= fieldSize.height - 1 || motionsRef.current.some((other, otherIndex) => {
-        if (motionIndex === otherIndex || !other.settled) return false;
-        const otherCenterX = other.x + other.size * 0.5;
-        const otherCenterY = other.y + other.size * 0.5;
-        const distance = Math.hypot(centerX - otherCenterX, centerY - otherCenterY);
-        return centerY < otherCenterY && distance <= (motion.size + other.size) * 0.5 + 12;
-      });
+      const supported = isSupported(
+        supports,
+        fieldSize,
+        motionIndex,
+        motion.x,
+        motion.y,
+        motion.size,
+      );
       if (supported) {
-        motion.velocityX *= Math.pow(0.002, delta);
-        motion.angularVelocity *= Math.pow(0.002, delta);
+        // Rolling resistance + roll coupling: spin eases toward the
+        // rolling-without-slipping rate instead of damping to zero.
+        motion.velocityX *= Math.pow(ROLLING_RESISTANCE, delta);
+        const rollingSpin =
+          (motion.velocityX / Math.max(motion.size * 0.5, 1)) * 57.2958;
+        motion.angularVelocity +=
+          (rollingSpin - motion.angularVelocity) * Math.min(1, 10 * delta);
       }
-      const lowEnergy = Math.hypot(motion.velocityX, motion.velocityY) < 160
-        && Math.abs(motion.angularVelocity) < 110;
+      const lowEnergy =
+        Math.hypot(motion.velocityX, motion.velocityY) < SETTLE_SPEED &&
+        Math.abs(motion.angularVelocity) < SETTLE_SPIN;
 
       if (supported && lowEnergy) {
         motion.restTime += delta;
-        if (motion.restTime > 0.28) {
+        if (motion.restTime > SETTLE_REST_TIME) {
           motion.velocityX = 0;
           motion.velocityY = 0;
           motion.angularVelocity = 0;
@@ -281,15 +390,31 @@ export default function OrbAccumulationFooter() {
       }
     });
 
+    return motionsRef.current.some((motion) => !motion.grabbed && !motion.settled);
+  }, []);
+
+  const animate = useCallback((now: number) => {
+    const field = fieldRef.current;
+    if (!field || !fieldSizeRef.current) {
+      stopAnimation();
+      return;
+    }
+
+    const previousTime = lastFrameTimeRef.current ?? now;
+    const delta = clamp((now - previousTime) / 1000, 0, 0.034);
+    lastFrameTimeRef.current = now;
+    // Two half-steps: stiffer piles, no tunneling on hard throws.
+    const half = delta * 0.5;
+    stepPhysics(half);
+    const moving = stepPhysics(half);
     renderOrbs();
-    const moving = motionsRef.current.some((motion) => !motion.grabbed && !motion.settled);
     if (moving) {
       frameRef.current = requestAnimationFrame((nextNow) => animateRef.current(nextNow));
     } else {
       field.dataset.dropState = "settled";
       stopAnimation();
     }
-  }, [renderOrbs, stopAnimation]);
+  }, [renderOrbs, stepPhysics, stopAnimation]);
 
   const startAnimation = useCallback(() => {
     if (fieldRef.current) fieldRef.current.dataset.dropState = "dropping";
@@ -297,6 +422,72 @@ export default function OrbAccumulationFooter() {
     lastFrameTimeRef.current = null;
     frameRef.current = requestAnimationFrame((nextNow) => animateRef.current(nextNow));
   }, []);
+
+  // Shrinks the field to hug the settled pile plus a little headroom for
+  // throws, so the footer sits close to the content above instead of
+  // leaving a tall empty playground.
+  const fitFieldToPile = useCallback(() => {
+    const field = fieldRef.current;
+    const size = fieldSizeRef.current;
+    if (!field || !size || motionsRef.current.length === 0) return;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const motion of motionsRef.current) {
+      top = Math.min(top, motion.y);
+      bottom = Math.max(bottom, motion.y + motion.size);
+    }
+    if (!Number.isFinite(top)) return;
+    const nextHeight = Math.max(
+      FIELD_MIN_HEIGHT,
+      Math.round(bottom - top + PILE_HEADROOM),
+    );
+    field.style.height = `${nextHeight}px`;
+    fieldSizeRef.current = { width: size.width, height: nextHeight };
+  }, []);
+
+  // Pre-settles the pile on mount: same spawn the old entrance drop used,
+  // simulated to rest synchronously so orbs appear piled with no animation.
+  const settlePileInstantly = useCallback(() => {
+    const field = fieldRef.current;
+    const fieldSize = fieldSizeRef.current;
+    if (!field || !fieldSize || motionsRef.current.length !== BUBBLES.length) {
+      return;
+    }
+
+    motionsRef.current.forEach((motion, index) => {
+      const lane = (index * 0.61803398875 + 0.17) % 1;
+      const maxX = Math.max(0, fieldSize.width - motion.size);
+      motion.x = clamp(lane * maxX, 0, maxX);
+      motion.y = -motion.size - (index % 7) * 28 - Math.floor(index / 7) * 62;
+      motion.velocityX = Math.sin(index * 2.17) * 80;
+      motion.velocityY = 0;
+      motion.rotation = ((index * 17) % 11 - 5) * 2.4;
+      motion.angularVelocity = Math.sin(index * 1.83) * 120;
+      motion.grabbed = false;
+      motion.settled = false;
+      motion.restTime = 0;
+    });
+
+    for (let step = 0; step < 1800; step += 1) {
+      if (!stepPhysics(1 / 60)) break;
+    }
+    // Safety net: anything still moving drops straight to the floor instead
+    // of hovering — the pile never renders mid-air.
+    motionsRef.current.forEach((motion) => {
+      if (motion.settled) return;
+      motion.x = clamp(motion.x, 0, Math.max(0, fieldSize.width - motion.size));
+      motion.y = Math.max(0, fieldSize.height - motion.size);
+      motion.velocityX = 0;
+      motion.velocityY = 0;
+      motion.angularVelocity = 0;
+      motion.settled = true;
+      motion.restTime = 0;
+    });
+
+    field.dataset.dropState = "settled";
+    renderOrbs();
+    fitFieldToPile();
+  }, [fitFieldToPile, renderOrbs, stepPhysics]);
 
   useEffect(() => {
     animateRef.current = animate;
@@ -320,6 +511,7 @@ export default function OrbAccumulationFooter() {
       });
       fieldSizeRef.current = nextSize;
       renderOrbs();
+      fitFieldToPile();
       return;
     }
 
@@ -358,46 +550,16 @@ export default function OrbAccumulationFooter() {
     });
     fieldSizeRef.current = nextSize;
     field.dataset.ready = "true";
+    field.dataset.dropState = "settled";
     renderOrbs();
-  }, [renderOrbs]);
-
-  const dropPile = useCallback(() => {
-    const field = fieldRef.current;
-    const fieldSize = fieldSizeRef.current;
-    if (
-      hasDroppedRef.current ||
-      !field ||
-      !fieldSize ||
-      motionsRef.current.length !== BUBBLES.length
-    ) {
-      return;
-    }
-
-    hasDroppedRef.current = true;
-    stopAnimation();
-    motionsRef.current.forEach((motion, index) => {
-      const lane = (index * 0.61803398875 + 0.17) % 1;
-      const maxX = Math.max(0, fieldSize.width - motion.size);
-      motion.x = clamp(lane * maxX, 0, maxX);
-      motion.y = -motion.size - (index % 7) * 28 - Math.floor(index / 7) * 62;
-      motion.velocityX = Math.sin(index * 2.17) * 80;
-      motion.velocityY = 0;
-      motion.rotation = ((index * 17) % 11 - 5) * 2.4;
-      motion.angularVelocity = Math.sin(index * 1.83) * 120;
-      motion.grabbed = false;
-      motion.settled = false;
-      motion.restTime = 0;
-    });
-    field.dataset.dropState = "dropping";
-    renderOrbs();
-    startAnimation();
-  }, [renderOrbs, startAnimation, stopAnimation]);
+  }, [fitFieldToPile, renderOrbs]);
 
   useEffect(() => {
     const field = fieldRef.current;
     if (!field) return;
 
     layoutOrbs();
+    settlePileInstantly();
     const resizeObserver = new ResizeObserver(layoutOrbs);
     resizeObserver.observe(field);
 
@@ -405,35 +567,10 @@ export default function OrbAccumulationFooter() {
       resizeObserver.disconnect();
       stopAnimation();
     };
-  }, [layoutOrbs, stopAnimation]);
+  }, [layoutOrbs, settlePileInstantly, stopAnimation]);
 
-  useEffect(() => {
-    const field = fieldRef.current;
-    if (!field) return;
-
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      field.dataset.dropState = "reduced-motion";
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        const page = field.closest<HTMLElement>("[data-entry]");
-        if (
-          page?.dataset.entry !== "entered"
-          || !entry?.isIntersecting
-          || entry.intersectionRatio < 0.08
-        ) {
-          return;
-        }
-        dropPile();
-      },
-      { threshold: 0.08 },
-    );
-    observer.observe(field);
-
-    return () => observer.disconnect();
-  }, [dropPile]);
+  // No entrance animation: orbs render directly in their settled pile.
+  // The physics loop only runs for user interactions (drag / throw / nudge).
 
   const pointerPosition = (event: ReactPointerEvent<HTMLDivElement>) => {
     const field = fieldRef.current;
@@ -607,6 +744,7 @@ export default function OrbAccumulationFooter() {
                   size="var(--pile-size)"
                   colors={["#ffffff", "#dbe8f1", "#b6c7d6"]}
                   eager={index < 8}
+                  tilt={false}
                 />
               </div>
             );

@@ -4,7 +4,9 @@
 
 .orbPlayground {
   position: relative;
-  min-height: clamp(480px, 48vw, 720px);
+  /* Placeholder before JS measures the settled pile and sets an exact
+   * height — the footer sits close to the content above, not in a tall void. */
+  min-height: 380px;
   overflow: hidden;
   isolation: isolate;
 }
@@ -62,7 +64,7 @@
 
 @media (max-width: 620px) {
   .orbPlayground {
-    min-height: 570px;
+    min-height: 340px;
   }
 }
 

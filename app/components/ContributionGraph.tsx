@@ -24,10 +24,12 @@ function formatLong(dateString: string) {
 }
 
 function weekRange(week: ContributionWeek) {
+  if (week.start === week.end) return formatLong(week.start);
   return `${formatLong(week.start)} - ${formatLong(week.end)}`;
 }
 
 function weekRangeShort(week: ContributionWeek) {
+  if (week.start === week.end) return formatShort(week.start);
   return `${formatShort(week.start)} - ${formatShort(week.end)}`;
 }
 
@@ -64,7 +66,7 @@ export default function ContributionGraph({ streak }: { streak: GitHubStreak }) 
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative pt-16">
+      <div className="relative pt-8">
         {tooltipWeek && tooltipIndex !== null ? (
           <div
             role="tooltip"
@@ -130,9 +132,9 @@ export default function ContributionGraph({ streak }: { streak: GitHubStreak }) 
         </div>
       </div>
 
-      <div aria-live="polite">
+      <div aria-live="polite" className="flex flex-col gap-4">
         {detailWeek && detailIndex !== null ? (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-4">
               <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.46)]">
                 {weekRange(detailWeek)}
@@ -146,32 +148,46 @@ export default function ContributionGraph({ streak }: { streak: GitHubStreak }) 
                 ✕
               </button>
             </div>
-            <div className="flex flex-col gap-1">
-              <p className="text-[#17191d]">code</p>
+            <p className="text-[#17191d]">code</p>
+            {detailWeek.total === 0 ? (
               <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-                {detailWeek.total}{" "}
-                {detailWeek.total === 1 ? "contribution" : "contributions"}{" "}
-                that week
+                no contributions that week — quiet week
               </p>
-              <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-                {detailWeek.days.filter((day) => day.count > 0).length} active{" "}
-                {detailWeek.days.filter((day) => day.count > 0).length === 1
-                  ? "day"
-                  : "days"}
-              </p>
-            </div>
+            ) : (
+              <>
+                <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+                  {detailWeek.total}{" "}
+                  {detailWeek.total === 1 ? "contribution" : "contributions"}{" "}
+                  that week ·{" "}
+                  {detailWeek.days.filter((day) => day.count > 0).length}{" "}
+                  active{" "}
+                  {detailWeek.days.filter((day) => day.count > 0).length === 1
+                    ? "day"
+                    : "days"}
+                </p>
+                {detailWeek.days
+                  .filter((day) => day.count > 0)
+                  .map((day) => (
+                    <p
+                      key={day.date}
+                      className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.62)]"
+                    >
+                      {formatShort(day.date)} — {day.count}{" "}
+                      {day.count === 1 ? "contribution" : "contributions"}
+                    </p>
+                  ))}
+              </>
+            )}
           </div>
-        ) : (
-          <div className="flex flex-col gap-1">
-            <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.46)]">
-              {streakSummary(streak)}
-            </p>
-            <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.46)]">
-              {streak.commits} commits · {streak.prs} prs · {streak.issues}{" "}
-              issues · {streak.totalYear} contributions this year
-            </p>
-          </div>
-        )}
+        ) : null}
+        <div className="flex flex-col gap-1">
+          <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.46)]">
+            {streakSummary(streak)}
+          </p>
+          <p className="text-[13px] leading-relaxed text-[rgba(23,25,29,0.46)]">
+            {streak.commits} commits · {streak.totalYear} contributions this year
+          </p>
+        </div>
       </div>
     </div>
   );

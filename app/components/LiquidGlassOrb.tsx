@@ -1462,8 +1462,9 @@ export default function LiquidGlassOrb({
     >
       <div className={styles.atmosphere} aria-hidden="true" />
       <header className={styles.headline} aria-hidden={anchored}>
-        <h1>
-          <span>Hi, I’m Govi <br/> I build things.</span>
+        <h1 className="m-0 grid gap-[0.04em] text-3xl tracking-tight font-semibold text-balance text-[#181a1e] 
+        max-[600px]:text-[clamp(34px,9.5vw,52px)]">
+          <span>I'm Govi <br/> Good to see you here :) </span>
         </h1>
       </header>
       <RadiatingOrbField
@@ -1506,13 +1507,16 @@ export default function LiquidGlassOrb({
         <span className={styles.anchorPlus} aria-hidden="true">
           +
         </span>
-        <span className={styles.orbHint} aria-hidden="true">
+        <span
+          className={`${styles.orbHint} text-base text-center text-[rgba(0,0,0,0.54)] [text-shadow:0_1px_0_rgba(255,255,255,0.72)] max-[600px]:text-[clamp(16px,4.2vw,20px)]`}
+          aria-hidden="true"
+        >
           Swipe up to enter
         </span>
       </button>
 
-      <p className={styles.srOnly} aria-live="polite">
-        {anchored ? "The orb is now the hero." : "Swipe the orb up to enter."}
+      <p className="sr-only" aria-live="polite">
+        {anchored ? "" : "Swipe the orb up to enter."}
       </p>
     </section>
   );

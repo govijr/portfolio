@@ -1,5 +1,6 @@
 import { getGitHubStreak, GITHUB_USERNAME } from "../lib/github-streak";
 import ContributionGraph from "./components/ContributionGraph";
+import OrbAccumulationFooter from "./components/OrbAccumulationFooter";
 import PortfolioExperience from "./components/PortfolioExperience";
 
 type Tick = {
@@ -185,11 +186,12 @@ export default async function Home() {
       <main className="min-h-0 overflow-y-auto px-5 max-[620px]:px-4">
         <div className="mx-auto flex min-h-screen w-full max-w-xl grow flex-col px-4 py-20">
           <div className="relative flex flex-col gap-4">
-            <span
+            {/* <span
               aria-label="occasionally available for freelance"
               title="occasionally available"
               className="absolute top-1 right-0 size-[11px] rounded-[3px] bg-[#17191d]"
-            />
+            /> */}
+            <img src="/me.png" className="absolute -top-2 right-0 size-10 rounded-[3px]"/>
             <h2 className="pr-6 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] text-[#17191d]">
               hi, i&apos;m govi.
             </h2>
@@ -212,7 +214,7 @@ export default async function Home() {
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 py-10 lg:py-12">
+          <div className="flex flex-col gap-3 py-10">
             {streak ? (
               <ContributionGraph streak={streak} />
             ) : (
@@ -222,7 +224,7 @@ export default async function Home() {
 
           <div className="flex flex-col gap-10 lg:gap-12">
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d]">some lore</p>
+              <p className="text-[#17191d] underline">some lore</p>
               <div className="flex flex-col gap-3 text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
                 <p>
                   i graduated, got my first swe job at payy.link, and then got
@@ -242,7 +244,7 @@ export default async function Home() {
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d]">currently cooking</p>
+              <p className="text-[#17191d] underline">currently cooking</p>
               <ul className="flex list-none flex-col gap-4 p-0">
                 {COOKING.map((item) => (
                   <li key={item.title}>
@@ -253,15 +255,22 @@ export default async function Home() {
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d]">things that escaped stealth</p>
-              <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-                nothing public yet. i&apos;m building quite a few things in
-                stealth right now and i&apos;ll launch them one by one.
+              <p className="text-[#17191d] underline">things that escaped stealth</p>
+              <p className="px-4 flex flex-col text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
+                <a href="https://macbg.cool"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; macbg.cool</span></a>
+                <a href="https://detach.run"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; detach.run</span></a>
+                <a href="https://payy.link"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; payy.link</span></a>
+                <a href="https://github.com/govijr/react-native-rs"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; react-native-rs</span></a>
+                <a href="https://github.com/govijr/DynamicNotch-MacOS"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; dynamic notch lib</span></a>
+                <a href="https://github.com/govijr/Computeflow-ASLB"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; computeflow aslb</span></a>
+                <a href="https://github.com/govijr/Ignite"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; ignite</span></a>
+                <a href="https://github.com/govijr/Simple-Neural-Networks"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; snn</span></a>
+                <a href="https://github.com/govijr/"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; a bunch or more ...</span></a>
               </p>
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d]">i&apos;ve built with</p>
+              <p className="text-[#17191d] underline">i&apos;ve built with</p>
               <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
                 rust · c++ · python · pytorch · react · typescript · react
                 native · swift · swiftui · postgres · and whatever else the
@@ -274,7 +283,7 @@ export default async function Home() {
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d]">pay me to build something</p>
+              <p className="text-[#17191d] underline">pay me to build something</p>
               <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
                 despite everything above, i&apos;m occasionally available for
                 freelance work.
@@ -298,6 +307,9 @@ export default async function Home() {
               </a>
             ))}
           </div>
+        </div>
+        <div className="mx-auto w-full max-w-full">
+          <OrbAccumulationFooter />
         </div>
       </main>
     </PortfolioExperience>

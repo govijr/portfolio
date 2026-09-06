@@ -22,9 +22,13 @@
   filter: drop-shadow(0 10px 18px rgba(14, 20, 30, 0.12))
     drop-shadow(0 2px 6px rgba(14, 20, 30, 0.1));
 }
-.orb:hover {
+.orb[data-tilt="on"]:hover {
   filter: drop-shadow(0 14px 26px rgba(14, 20, 30, 0.16))
     drop-shadow(0 4px 10px rgba(14, 20, 30, 0.12));
+}
+/* tilt disabled (footer pile): no hover paint, inherit drag cursor */
+.orb[data-tilt="off"] {
+  cursor: inherit;
 }
 
 .orbFrame {
@@ -60,7 +64,7 @@
   transition: transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
 }
-.orb:hover .mediaImage {
+.orb[data-tilt="on"]:hover .mediaImage {
   transform: scale(1.11);
 }
 
@@ -187,7 +191,7 @@
   pointer-events: none;
   transition: opacity 220ms ease;
 }
-.orb:hover .rim { opacity: 1; }
+.orb[data-tilt="on"]:hover .rim { opacity: 1; }
 
 /* inner darkening */
 .edgeDark {
@@ -203,6 +207,18 @@
 
 /* no caustic bloom — image 1 has none */
 .caustic { display: none; }
+
+/* Cheap motion mode (set imperatively by the accumulation footer while an
+ * orb is flying/dragging): drop the per-frame backdrop sampling and shadow
+ * so transform-only animation composites cached layers. The filter
+ * transition above eases it back in on settle — no visual pop. */
+.orb[data-cheap="true"] {
+  filter: none;
+}
+.orb[data-cheap="true"] .glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 
 /* WebGL liquid canvas — covers entire orb, renders the sphere */
 .liquid {

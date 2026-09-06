@@ -20,6 +20,8 @@ export type OrbProps = {
   withLiquid?: boolean;
   /** Start loading the image immediately for above-the-fold compositions. */
   eager?: boolean;
+  /** Mouse tilt + glare hover effect. Disable for dense scenes (e.g. footer pile). */
+  tilt?: boolean;
   className?: string;
   style?: CSSProperties;
   onClick?: () => void;
@@ -57,6 +59,7 @@ export default function Orb({
   gradient,
   colors,
   eager = false,
+  tilt = true,
   className,
   style,
   onClick,
@@ -101,6 +104,7 @@ export default function Orb({
       ref={rootRef}
       className={[styles.orb, className].filter(Boolean).join(" ")}
       data-size={sizeBucket(numericSize)}
+      data-tilt={tilt ? "on" : "off"}
       style={
         {
           "--orb-size": cssSize,
@@ -112,8 +116,8 @@ export default function Orb({
       aria-label={alt || undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
+      onPointerMove={tilt ? handlePointerMove : undefined}
+      onPointerLeave={tilt ? handlePointerLeave : undefined}
       onKeyDown={
         onClick
           ? (event) => {
