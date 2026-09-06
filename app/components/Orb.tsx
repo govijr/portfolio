@@ -3,6 +3,7 @@
 import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  memo,
   useRef,
 } from "react";
 
@@ -52,7 +53,7 @@ function sizeBucket(size: number) {
   return "md";
 }
 
-export default function Orb({
+export default memo(function Orb({
   src,
   alt = "",
   size,
@@ -143,13 +144,16 @@ export default function Orb({
             onError={hideBrokenImage}
           />
           <div className={styles.chromatic} aria-hidden="true">
+            {/* Chromatic rim channels are masked to a thin edge band and sit
+              below the fold in the footer pile: always lazy, even when the
+              main image is eager. Same pixels, no LCP contention. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={src}
               alt=""
               className={`${styles.chromaticChannel} ${styles.chromaticR}`}
               draggable={false}
-              loading={eager ? "eager" : "lazy"}
+              loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
               onError={hideBrokenImage}
@@ -160,7 +164,7 @@ export default function Orb({
               alt=""
               className={`${styles.chromaticChannel} ${styles.chromaticB}`}
               draggable={false}
-              loading={eager ? "eager" : "lazy"}
+              loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
               onError={hideBrokenImage}
@@ -171,7 +175,7 @@ export default function Orb({
               alt=""
               className={`${styles.chromaticChannel} ${styles.chromaticG}`}
               draggable={false}
-              loading={eager ? "eager" : "lazy"}
+              loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
               onError={hideBrokenImage}
@@ -186,4 +190,4 @@ export default function Orb({
       </div>
     </div>
   );
-}
+})

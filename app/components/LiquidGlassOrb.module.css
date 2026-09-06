@@ -63,7 +63,10 @@
   filter:
     drop-shadow(0 28px 34px rgba(39, 48, 60, 0.10))
     drop-shadow(0 6px 12px rgba(39, 48, 60, 0.055));
-  will-change: left, top, width, height, filter;
+  /* Position is driven via transform (translate3d) from commitOrb: hint the
+   * compositor, not layout properties. Listing left/top/width/height here
+   * only pinned extra backing layers for zero gain. */
+  will-change: transform, filter;
 }
 
 .orbButton:hover {

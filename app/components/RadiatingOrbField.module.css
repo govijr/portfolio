@@ -69,6 +69,12 @@
   height: var(--bubble-size);
   opacity: 0;
   transition: opacity 240ms ease var(--intro-delay);
+}
+
+/* Promote to compositor layers only while radiating. The bouquet mounts
+ * hidden (opacity 0, pre-entry) — 32 permanent GPU layers from a blanket
+ * will-change would sit in memory doing nothing until the first entry. */
+.field[data-radiating="true"] .bubbleSlot {
   will-change: transform, opacity;
 }
 
@@ -78,6 +84,17 @@
   animation: floatBubble var(--drift-duration) ease-in-out infinite alternate;
   animation-delay: calc(var(--intro-delay) * -7);
   transform-origin: center;
+}
+
+/* 32 infinite CSS animations were compositing even while the field sat at
+ * opacity 0 pre-entry. Freeze them until the field actually radiates —
+ * identical pixels once visible (delays are negative, so each bubble
+ * resumes mid-drift exactly where it would have been). */
+.field[data-radiating="false"] .bubbleMotion {
+  animation: none;
+}
+
+.field[data-radiating="true"] .bubbleMotion {
   will-change: transform;
 }
 

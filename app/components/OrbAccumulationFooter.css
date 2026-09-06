@@ -1,30 +1,34 @@
 /* Interactive orb pile. Kept in CSS (not Tailwind) because orb positions
- * are driven imperatively via CSS vars + transform each frame, with
- * physics/drag states expressed through data attributes. */
+ * are driven imperatively via transform each frame, with physics/drag states
+ * expressed through data attributes.
+ *
+ * Layout: the footer sits in normal flow at the end of the page. JS sizes
+ * the field to hug the settled pile plus a little throw room, so there is
+ * no tall void above it and the bottom row is never clipped. */
+
+.orbAccumulationFooter {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
 
 .orbPlayground {
   position: relative;
-  /* Placeholder before JS measures the settled pile and sets an exact
-   * height — the footer sits close to the content above, not in a tall void. */
-  min-height: 380px;
+  margin: 0;
+  padding: 0;
+  /* Placeholder before JS measures the pile and sets the exact height on
+   * mount — close to a typical pile height so pre-hydration paint is calm. */
+  min-height: 300px;
   overflow: hidden;
   isolation: isolate;
-}
-
-.orbPlayground::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 28%;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.22));
 }
 
 .orbPile {
   position: absolute;
   inset: 0;
   z-index: 2;
+  margin: 0;
+  padding: 0;
 }
 
 .pileOrb {
@@ -33,6 +37,8 @@
   left: 0;
   width: var(--pile-size);
   height: var(--pile-size);
+  margin: 0;
+  padding: 0;
   display: grid;
   place-items: center;
   opacity: 0;
@@ -60,12 +66,6 @@
 
 .pileOrb > .orb {
   cursor: inherit;
-}
-
-@media (max-width: 620px) {
-  .orbPlayground {
-    min-height: 340px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

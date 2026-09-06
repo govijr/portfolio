@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import Image from "next/image";
 import { getGitHubStreak, GITHUB_USERNAME } from "../lib/github-streak";
 import ContributionGraph from "./components/ContributionGraph";
 import OrbAccumulationFooter from "./components/OrbAccumulationFooter";
@@ -178,12 +180,19 @@ function IndexRow({ item }: { item: IndexItem }) {
   );
 }
 
-export default async function Home() {
+// Streams in separately so the GitHub API round-trip never blocks first
+// paint: the fallback is the same DecorativeTicks shown when there is no
+// streak, then it swaps to the live graph once the data arrives.
+async function StreakGraph() {
   const streak = await getGitHubStreak();
+  if (!streak) return <DecorativeTicks />;
+  return <ContributionGraph streak={streak} />;
+}
 
+export default function Home() {
   return (
     <PortfolioExperience>
-      <main className="min-h-0 overflow-y-auto px-5 max-[620px]:px-4">
+      <main className="min-h-0 overflow-y-auto">
         <div className="mx-auto flex min-h-screen w-full max-w-xl grow flex-col px-4 py-20">
           <div className="relative flex flex-col gap-4">
             {/* <span
@@ -191,7 +200,14 @@ export default async function Home() {
               title="occasionally available"
               className="absolute top-1 right-0 size-[11px] rounded-[3px] bg-[#17191d]"
             /> */}
-            <img src="/me.png" className="absolute -top-2 right-0 size-10 rounded-[3px]"/>
+            <Image
+              src="/me.png"
+              alt="Govi"
+              width={80}
+              height={80}
+              priority
+              className="absolute -top-2 right-0 size-10 rounded-[3px]"
+            />
             <h2 className="pr-6 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] text-[#17191d]">
               hi, i&apos;m govi.
             </h2>
@@ -215,11 +231,9 @@ export default async function Home() {
           </div>
 
           <div className="flex flex-col gap-3 py-10">
-            {streak ? (
-              <ContributionGraph streak={streak} />
-            ) : (
-              <DecorativeTicks />
-            )}
+            <Suspense fallback={<DecorativeTicks />}>
+              <StreakGraph />
+            </Suspense>
           </div>
 
           <div className="flex flex-col gap-10 lg:gap-12">

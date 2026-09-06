@@ -320,6 +320,18 @@ export const BUBBLES: BubbleConfig[] = RAW_BUBBLES.map((bubble, index) => ({
   source: spreadSource(index, ORB_ART_IMAGES.length),
 }));
 
+// Back-to-front draw order never changes (depth is authored, not dynamic),
+// so sort once instead of map/filter/sort-allocating every frame.
+const DEPTH_ORDER: number[] = BUBBLES.map((_, index) => index).sort(
+  (first, second) => BUBBLES[first].depth - BUBBLES[second].depth,
+);
+
+// Whether each bubble samples a local (crisp 1.02 zoom) vs remote source.
+// Hoisted out of the per-bubble hot loop.
+const IS_LOCAL_SOURCE: boolean[] = BUBBLES.map((bubble) =>
+  (SCENE_SOURCES[bubble.source % SCENE_SOURCES.length] ?? "").startsWith("/"),
+);
+
 function bubbleSize(diameter: number) {
   const scaledDiameter = diameter * RADIATING_SIZE_SCALE;
   const fluidSize = (scaledDiameter / 6.7).toFixed(2);
@@ -395,11 +407,19 @@ function compileBubbleShader(
 function createBubbleRenderer(canvas: HTMLCanvasElement): BubbleRenderer | null {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
-    antialias: true,
+    // Per-bubble quads carry their own analytic edge AA; MSAA and
+    // depth/stencil buffers only cost fill-rate here.
+    antialias: false,
+    depth: false,
+    stencil: false,
     premultipliedAlpha: false,
-    // The primary hero uploads this live canvas as its scene texture. Keep
-    // the completed bubble frame available across that cross-context upload.
-    preserveDrawingBuffer: true,
+    // The hero lens samples the hidden 2D capture canvas, never this WebGL
+    // canvas, so there is no cross-context readback to preserve for. Keeping
+    // the drawing buffer would disable buffer-swapping fast paths for zero
+    // visual gain.
+    preserveDrawingBuffer: false,
+    powerPreference: "low-power",
+    desynchronized: true,
   });
   if (!gl) return null;
 
@@ -542,12 +562,12 @@ function createBubbleRenderer(canvas: HTMLCanvasElement): BubbleRenderer | null 
       gl.uniform1f(time, now);
       gl.uniform1i(textureUniform, 0);
 
-      const drawOrder = particles
-        .map((particle, index) => ({ particle, index }))
-        .filter(({ particle }) => particle.age >= 0)
-        .sort((first, second) => BUBBLES[first.index].depth - BUBBLES[second.index].depth);
+      const drawOrder = DEPTH_ORDER;
 
-      drawOrder.forEach(({ particle, index }) => {
+      for (let orderCursor = 0; orderCursor < drawOrder.length; orderCursor += 1) {
+        const index = drawOrder[orderCursor];
+        const particle = particles[index];
+        if (particle.age < 0) continue;
         const bubble = BUBBLES[index];
         const fadeIn = smoothstep(0, 0.58, particle.age);
         const growIn = 0.36 + smoothstep(0, 0.92, particle.age) * 0.64;
@@ -570,14 +590,13 @@ function createBubbleRenderer(canvas: HTMLCanvasElement): BubbleRenderer | null 
         // Clamp the authored 1.5-1.9 zooms: at marble sizes they crop to a
         // featureless center (a nose, a grey patch). 1.02-1.32 keeps the full
         // vivid subject legible like the reference orbs.
-        const sourcePath = SCENE_SOURCES[bubble.source % SCENE_SOURCES.length] ?? "";
-        gl.uniform1f(zoom, sourcePath.startsWith("/") ? 1.02 : Math.min(bubble.zoom, 1.32));
+        gl.uniform1f(zoom, IS_LOCAL_SOURCE[index] ? 1.02 : Math.min(bubble.zoom, 1.32));
         gl.uniform1f(rotation, rotationValue);
         gl.uniform1f(textureReady, ready);
         gl.uniform1f(opacity, clamp(fadeIn * topFade, 0, 1));
         gl.uniform1f(lightPhase, bubble.delay * 8.0 + particle.phase);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
-      });
+      }
 
       canvas.dataset.ready = "true";
     };
@@ -663,7 +682,11 @@ function SceneBubble({ bubble, index }: { bubble: BubbleConfig; index: number })
               alt=""
               className={styles.bubbleImage}
               draggable={false}
-              loading="eager"
+              // The bouquet is hidden until entry and invisible entirely in
+              // WebGL mode (slots are visibility:hidden texture sources), so
+              // eager-loading 32 remote images up front only contends with
+              // LCP. Lazy keeps the same pixels, just fetched when needed.
+              loading="lazy"
               decoding="async"
               onError={(event) => {
                 // A not-yet-added public/orb-art/N.jpeg falls back to the
@@ -731,6 +754,21 @@ export default function RadiatingOrbField({
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const slots = slotsRef.current;
+    // Cache the <img> texture sources once. The previous code ran
+    // slot.querySelector("img") per particle per pass (64+ DOM queries per
+    // frame) plus particles.indexOf(particle) (O(n) each) inside every loop.
+    const slotImages: Array<HTMLImageElement | null> = BUBBLES.map((_, index) => {
+      const image = slots[index]?.querySelector("img");
+      return image instanceof HTMLImageElement ? image : null;
+    });
+    // Radii are fixed after init/resize, so back-to-front paint order for the
+    // 2D capture pass is sorted once, not re-sorted twice per frame.
+    const radiusOrder: number[] = BUBBLES.map((_, index) => index);
+    const sortRadiusOrder = () => {
+      radiusOrder.sort(
+        (first, second) => particles[first].radius - particles[second].radius,
+      );
+    };
     const particles = BUBBLES.map((bubble, index) => {
       const slot = slots[index];
       const diameter = slot?.getBoundingClientRect().width || bubble.size;
@@ -764,19 +802,22 @@ export default function RadiatingOrbField({
       };
     });
     particlesRef.current = particles;
+    sortRadiusOrder();
 
     let geometry = initialGeometry;
     let lastTime = performance.now();
     let totalCycles = 0;
+    let frameCount = 0;
+    let geometryNeedsSync = false;
+    let fieldVisible = true;
 
     const handlePointerMove = (event: PointerEvent) => {
       pointerRef.current = { x: event.clientX, y: event.clientY };
     };
 
-    const recycleParticle = (particle: ParticleState) => {
+    const recycleParticle = (particle: ParticleState, particleIndex: number) => {
       particle.x = geometry.anchorX + randomBetween(-0.18, 0.18) * geometry.anchorRadius;
       particle.y = geometry.anchorY + randomBetween(-0.18, 0.18) * geometry.anchorRadius;
-      const particleIndex = particles.indexOf(particle);
       particle.lane = spreadLane(particleIndex, particle.cycles + 1);
       particle.speed = randomBetween(104, 164);
       particle.phase = randomBetween(0, Math.PI * 2);
@@ -790,11 +831,13 @@ export default function RadiatingOrbField({
     const drawSceneTexture = (
       targetCanvas: HTMLCanvasElement,
       targetContext: CanvasRenderingContext2D,
+      forCapture: boolean,
+      captureScale = 1,
     ) => {
-      // The scene canvas is only sampled through a ~160px hero lens. Keeping
-      // this texture at CSS-pixel resolution avoids a needless high-DPI upload
-      // on every animation frame without changing the visible refraction.
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 1);
+      // The visible fallback canvas renders at CSS-pixel resolution; the
+      // hidden capture canvas is only ever sampled through a ~160px hero
+      // lens, so it renders at half resolution. Same image, quarter pixels.
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 1) * captureScale;
       const width = Math.max(1, Math.round(geometry.width * pixelRatio));
       const height = Math.max(1, Math.round(geometry.height * pixelRatio));
       if (targetCanvas.width !== width || targetCanvas.height !== height) {
@@ -808,25 +851,63 @@ export default function RadiatingOrbField({
       // for its oil tint, so dull input here meant a white hero.
       targetContext.filter = "saturate(1.7) contrast(1.3)";
 
-      [...particles]
-        .sort((first, second) => first.radius - second.radius)
-        .forEach((particle) => {
-          if (particle.age < 0) return;
+      for (let orderCursor = 0; orderCursor < radiusOrder.length; orderCursor += 1) {
+        const index = radiusOrder[orderCursor];
+        const particle = particles[index];
+        if (particle.age < 0) continue;
 
-          const index = particles.indexOf(particle);
-          const image = slots[index]?.querySelector("img");
-          if (!(image instanceof HTMLImageElement) || !image.complete || image.naturalWidth <= 0) {
-            return;
+        const image = slotImages[index];
+        if (!image || !image.complete || image.naturalWidth <= 0) {
+          continue;
+        }
+
+        const crop = coverCrop(image);
+        const fadeIn = smoothstep(0, 0.58, particle.age);
+        const growIn = 0.36 + smoothstep(0, 0.92, particle.age) * 0.64;
+        const renderedRadius = particle.radius * growIn;
+        targetContext.save();
+        targetContext.globalAlpha = fadeIn;
+        targetContext.beginPath();
+        targetContext.arc(particle.x, particle.y, renderedRadius, 0, Math.PI * 2);
+        targetContext.clip();
+        targetContext.drawImage(
+          image,
+          crop.x,
+          crop.y,
+          crop.size,
+          crop.size,
+          particle.x - renderedRadius,
+          particle.y - renderedRadius,
+          renderedRadius * 2,
+          renderedRadius * 2,
+        );
+        targetContext.restore();
+      }
+
+      // The primary orb reads this hidden copy as its environment. A very
+      // soft, slightly enlarged pass gives the lens a real light footprint to
+      // gather across its lower curvature without changing the visible bubble
+      // silhouettes or introducing authored color bands.
+      if (forCapture) {
+        targetContext.filter = "blur(8px)";
+        for (let orderCursor = 0; orderCursor < radiusOrder.length; orderCursor += 1) {
+          const index = radiusOrder[orderCursor];
+          const particle = particles[index];
+          if (particle.age < 0) continue;
+
+          const image = slotImages[index];
+          if (!image || !image.complete || image.naturalWidth <= 0) {
+            continue;
           }
 
           const crop = coverCrop(image);
           const fadeIn = smoothstep(0, 0.58, particle.age);
           const growIn = 0.36 + smoothstep(0, 0.92, particle.age) * 0.64;
-          const renderedRadius = particle.radius * growIn;
+          const haloRadius = particle.radius * growIn * 1.34;
           targetContext.save();
-          targetContext.globalAlpha = fadeIn;
+          targetContext.globalAlpha = fadeIn * 0.16;
           targetContext.beginPath();
-          targetContext.arc(particle.x, particle.y, renderedRadius, 0, Math.PI * 2);
+          targetContext.arc(particle.x, particle.y, haloRadius, 0, Math.PI * 2);
           targetContext.clip();
           targetContext.drawImage(
             image,
@@ -834,119 +915,102 @@ export default function RadiatingOrbField({
             crop.y,
             crop.size,
             crop.size,
-            particle.x - renderedRadius,
-            particle.y - renderedRadius,
-            renderedRadius * 2,
-            renderedRadius * 2,
+            particle.x - haloRadius,
+            particle.y - haloRadius,
+            haloRadius * 2,
+            haloRadius * 2,
           );
           targetContext.restore();
-        });
-
-      // The primary orb reads this hidden copy as its environment. A very
-      // soft, slightly enlarged pass gives the lens a real light footprint to
-      // gather across its lower curvature without changing the visible bubble
-      // silhouettes or introducing authored color bands.
-      if (targetCanvas === captureCanvas) {
-        targetContext.filter = "blur(8px)";
-        [...particles]
-          .sort((first, second) => first.radius - second.radius)
-          .forEach((particle) => {
-            if (particle.age < 0) return;
-
-            const index = particles.indexOf(particle);
-            const image = slots[index]?.querySelector("img");
-            if (!(image instanceof HTMLImageElement) || !image.complete || image.naturalWidth <= 0) {
-              return;
-            }
-
-            const crop = coverCrop(image);
-            const fadeIn = smoothstep(0, 0.58, particle.age);
-            const growIn = 0.36 + smoothstep(0, 0.92, particle.age) * 0.64;
-            const haloRadius = particle.radius * growIn * 1.34;
-            targetContext.save();
-            targetContext.globalAlpha = fadeIn * 0.16;
-            targetContext.beginPath();
-            targetContext.arc(particle.x, particle.y, haloRadius, 0, Math.PI * 2);
-            targetContext.clip();
-            targetContext.drawImage(
-              image,
-              crop.x,
-              crop.y,
-              crop.size,
-              crop.size,
-              particle.x - haloRadius,
-              particle.y - haloRadius,
-              haloRadius * 2,
-              haloRadius * 2,
-            );
-            targetContext.restore();
-          });
+        }
       }
 
       targetContext.filter = "none";
       targetCanvas.dataset.ready = "true";
     };
 
-    const renderParticles = (time: number) => {
-      const normalizedPointerX = (pointerRef.current.x - geometry.anchorX) / Math.max(geometry.width * 0.5, 1);
-      const normalizedPointerY = (pointerRef.current.y - geometry.anchorY) / Math.max(geometry.height * 0.5, 1);
-
-      particles.forEach((particle, index) => {
-        const slot = slots[index];
-        if (!slot) return;
-
-        const bubble = BUBBLES[index];
-        const depth = 0.35 + (bubble.depth / 16) * 0.9;
-        const parallaxX = clamp(normalizedPointerX * depth * 5, -5, 5);
-        const parallaxY = clamp(normalizedPointerY * depth * 4, -4, 4);
-        const breath = 1 + Math.sin(time * 0.72 + particle.phase) * 0.012;
-        const fadeIn = smoothstep(0, 0.58, particle.age);
-        const growIn = 0.36 + smoothstep(0, 0.92, particle.age) * 0.64;
-        const topFade = smoothstep(-particle.radius - 20, 22, particle.y + particle.radius);
-
-        slot.style.opacity = `${fadeIn * topFade}`;
-        slot.style.transform =
-          `translate3d(${(particle.x - particle.radius + parallaxX).toFixed(2)}px, `
-          + `${(particle.y - particle.radius + parallaxY).toFixed(2)}px, 0) `
-          + `scale(${(growIn * breath).toFixed(4)})`;
-        slot.dataset.particleX = particle.x.toFixed(2);
-        slot.dataset.particleY = particle.y.toFixed(2);
-        slot.dataset.cycles = String(particle.cycles);
-      });
-
+    const renderParticles = (time: number, drawCapture: boolean) => {
       if (bubbleRenderer) {
         bubbleRenderer.render(particles, geometry, time);
-      } else if (context) {
-        drawSceneTexture(canvas, context);
+      } else {
+        // Fallback path only: in WebGL mode the slots are visibility:hidden
+        // texture sources, so per-frame opacity/transform/dataset writes
+        // across 32 nodes would buy nothing but style recalc.
+        const normalizedPointerX = (pointerRef.current.x - geometry.anchorX) / Math.max(geometry.width * 0.5, 1);
+        const normalizedPointerY = (pointerRef.current.y - geometry.anchorY) / Math.max(geometry.height * 0.5, 1);
+
+        particles.forEach((particle, index) => {
+          const slot = slots[index];
+          if (!slot) return;
+
+          const bubble = BUBBLES[index];
+          const depth = 0.35 + (bubble.depth / 16) * 0.9;
+          const parallaxX = clamp(normalizedPointerX * depth * 5, -5, 5);
+          const parallaxY = clamp(normalizedPointerY * depth * 4, -4, 4);
+          const breath = 1 + Math.sin(time * 0.72 + particle.phase) * 0.012;
+          const fadeIn = smoothstep(0, 0.58, particle.age);
+          const growIn = 0.36 + smoothstep(0, 0.92, particle.age) * 0.64;
+          const topFade = smoothstep(-particle.radius - 20, 22, particle.y + particle.radius);
+
+          slot.style.opacity = `${fadeIn * topFade}`;
+          slot.style.transform =
+            `translate3d(${(particle.x - particle.radius + parallaxX).toFixed(2)}px, `
+            + `${(particle.y - particle.radius + parallaxY).toFixed(2)}px, 0) `
+            + `scale(${(growIn * breath).toFixed(4)})`;
+          slot.dataset.particleX = particle.x.toFixed(2);
+          slot.dataset.particleY = particle.y.toFixed(2);
+          slot.dataset.cycles = String(particle.cycles);
+        });
+
+        if (context) {
+          drawSceneTexture(canvas, context, false);
+        }
       }
-      if (captureCanvas && captureContext) {
-        drawSceneTexture(captureCanvas, captureContext);
+      // The hero lens integrates the env over a broad footprint, so a 30Hz
+      // capture refresh is visually identical at half the 2D cost. The hero
+      // itself re-uploads at the same cadence, keeping the two in step.
+      if (captureCanvas && captureContext && drawCapture) {
+        drawSceneTexture(captureCanvas, captureContext, true, 0.5);
       }
     };
 
     const animate = (now: number) => {
-      const nextGeometry = readGeometry(field, anchor);
-      if (!nextGeometry) {
+      // Offscreen: hold the loop open but do no work, keeping lastTime fresh
+      // so resume has no delta jump. (Hidden tabs are already throttled by
+      // the browser; this covers the scrolled-past hero canvas.)
+      if (!fieldVisible || document.hidden) {
+        lastTime = now;
         frameRef.current = requestAnimationFrame(animate);
         return;
       }
 
-      if (nextGeometry.width !== geometry.width || nextGeometry.height !== geometry.height) {
-        const scaleX = nextGeometry.width / Math.max(geometry.width, 1);
-        const scaleY = nextGeometry.height / Math.max(geometry.height, 1);
-        particles.forEach((particle, index) => {
-          particle.x *= scaleX;
-          particle.y *= scaleY;
-          particle.radius = (slots[index]?.getBoundingClientRect().width || particle.radius * 2) * 0.5;
-        });
+      frameCount += 1;
+      // The anchor is stationary while active and the field box only changes
+      // on resize: replace the per-frame getBoundingClientRect() pair (two
+      // forced sync layouts at 60Hz) with a resize-driven sync plus a 2Hz
+      // re-read covering font loads / layout shifts.
+      if (geometryNeedsSync || frameCount % 30 === 0) {
+        geometryNeedsSync = false;
+        const nextGeometry = readGeometry(field, anchor);
+        if (nextGeometry) {
+          if (nextGeometry.width !== geometry.width || nextGeometry.height !== geometry.height) {
+            const scaleX = nextGeometry.width / Math.max(geometry.width, 1);
+            const scaleY = nextGeometry.height / Math.max(geometry.height, 1);
+            particles.forEach((particle, index) => {
+              particle.x *= scaleX;
+              particle.y *= scaleY;
+              particle.radius = (slots[index]?.getBoundingClientRect().width || particle.radius * 2) * 0.5;
+            });
+            sortRadiusOrder();
+          }
+          geometry = nextGeometry;
+        }
       }
-      geometry = nextGeometry;
 
       const delta = reducedMotion ? 0 : clamp((now - lastTime) / 1000, 0, 0.034);
       const time = now / 1000;
       lastTime = now;
 
-      particles.forEach((particle) => {
+      particles.forEach((particle, index) => {
         particle.age += delta;
         if (particle.age < 0) return;
 
@@ -974,12 +1038,14 @@ export default function RadiatingOrbField({
         particle.y -= particle.speed * delta * (1 - progress * 0.28);
 
         if (particle.y + particle.radius < -particle.recycleDepth) {
-          recycleParticle(particle);
+          recycleParticle(particle, index);
         }
       });
 
       // Soft repulsion keeps the stream layered without turning it into a
       // rigid column; only a small edge overlap remains for depth.
+      // Broad-phase on squared distance: the sqrt runs only for actually
+      // overlapping pairs instead of Math.hypot() on all ~500 pairs/frame.
       for (let firstIndex = 0; firstIndex < particles.length; firstIndex += 1) {
         if (particles[firstIndex].age < 0) continue;
 
@@ -989,9 +1055,11 @@ export default function RadiatingOrbField({
           if (second.age < 0) continue;
           const distanceX = second.x - first.x;
           const distanceY = second.y - first.y;
-          const distance = Math.hypot(distanceX, distanceY) || 0.001;
           const minimumDistance = (first.radius + second.radius) * 0.93;
-          if (distance >= minimumDistance) continue;
+          const minimumSq = minimumDistance * minimumDistance;
+          const distSq = distanceX * distanceX + distanceY * distanceY;
+          if (distSq >= minimumSq || distSq < 1e-6) continue;
+          const distance = Math.sqrt(distSq);
 
           const separation = (minimumDistance - distance) * Math.min(delta * 2.4, 0.055);
           const normalX = distanceX / distance;
@@ -1003,7 +1071,7 @@ export default function RadiatingOrbField({
         }
       }
 
-      renderParticles(time);
+      renderParticles(time, frameCount % 2 === 0);
       if (!reducedMotion) {
         frameRef.current = requestAnimationFrame(animate);
       }
@@ -1011,10 +1079,27 @@ export default function RadiatingOrbField({
 
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
     field.dataset.cycles = "0";
+    const fieldResizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+        geometryNeedsSync = true;
+      })
+      : null;
+    fieldResizeObserver?.observe(field);
+    const fieldVisibilityObserver = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(
+        (entries) => {
+          fieldVisible = entries[0]?.isIntersecting ?? true;
+        },
+        { threshold: 0 },
+      )
+      : null;
+    fieldVisibilityObserver?.observe(field);
     frameRef.current = requestAnimationFrame(animate);
 
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
+      fieldResizeObserver?.disconnect();
+      fieldVisibilityObserver?.disconnect();
       if (frameRef.current !== null) {
         cancelAnimationFrame(frameRef.current);
         frameRef.current = null;

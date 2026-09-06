@@ -108,10 +108,14 @@ const CONTACT_RESTITUTION = 0.32;
 const CONTACT_FRICTION = 0.3;
 const ROLLING_RESISTANCE = 0.05;
 const SETTLE_SPEED = 150;
+const SETTLE_SPEED_SQ = SETTLE_SPEED * SETTLE_SPEED;
 const SETTLE_SPIN = 130;
 const SETTLE_REST_TIME = 0.3;
-const PILE_HEADROOM = 150;
-const FIELD_MIN_HEIGHT = 300;
+// The field hugs the settled pile — pile height plus a little throw room —
+// so the footer sits at the page bottom with no tall void above it and the
+// bottom row is never clipped.
+const PILE_HEADROOM = 48;
+const FIELD_MIN_HEIGHT = 200;
 
 type Support = {
   index: number;
@@ -147,6 +151,7 @@ export default function OrbAccumulationFooter() {
   const orbRefs = useRef<Array<HTMLDivElement | null>>([]);
   const motionsRef = useRef<MotionOrb[]>([]);
   const fieldSizeRef = useRef<FieldSize | null>(null);
+  const lastWidthRef = useRef(0);
   const dragRef = useRef<DragState>(INITIAL_DRAG);
   const frameRef = useRef<number | null>(null);
   const lastFrameTimeRef = useRef<number | null>(null);
@@ -374,8 +379,9 @@ export default function OrbAccumulationFooter() {
           (rollingSpin - motion.angularVelocity) * Math.min(1, 10 * delta);
       }
       const lowEnergy =
-        Math.hypot(motion.velocityX, motion.velocityY) < SETTLE_SPEED &&
-        Math.abs(motion.angularVelocity) < SETTLE_SPIN;
+        motion.velocityX * motion.velocityX + motion.velocityY * motion.velocityY
+          < SETTLE_SPEED_SQ
+        && Math.abs(motion.angularVelocity) < SETTLE_SPIN;
 
       if (supported && lowEnergy) {
         motion.restTime += delta;
@@ -411,21 +417,20 @@ export default function OrbAccumulationFooter() {
     if (moving) {
       frameRef.current = requestAnimationFrame((nextNow) => animateRef.current(nextNow));
     } else {
-      field.dataset.dropState = "settled";
       stopAnimation();
     }
   }, [renderOrbs, stepPhysics, stopAnimation]);
 
   const startAnimation = useCallback(() => {
-    if (fieldRef.current) fieldRef.current.dataset.dropState = "dropping";
     if (frameRef.current !== null) return;
     lastFrameTimeRef.current = null;
     frameRef.current = requestAnimationFrame((nextNow) => animateRef.current(nextNow));
   }, []);
 
-  // Shrinks the field to hug the settled pile plus a little headroom for
-  // throws, so the footer sits close to the content above instead of
-  // leaving a tall empty playground.
+  // Resizes the field to hug the settled pile plus throw room, then
+  // re-anchors every orb by the same delta — without the shift, a shrink
+  // would leave the bottom row buried below the new floor where
+  // overflow:hidden clips it.
   const fitFieldToPile = useCallback(() => {
     const field = fieldRef.current;
     const size = fieldSizeRef.current;
@@ -441,16 +446,31 @@ export default function OrbAccumulationFooter() {
       FIELD_MIN_HEIGHT,
       Math.round(bottom - top + PILE_HEADROOM),
     );
+    const shift = nextHeight - size.height;
+    if (shift !== 0) {
+      motionsRef.current = motionsRef.current.map((motion) => ({
+        ...motion,
+        y: clamp(motion.y + shift, 0, Math.max(0, nextHeight - motion.size)),
+      }));
+    }
     field.style.height = `${nextHeight}px`;
     fieldSizeRef.current = { width: size.width, height: nextHeight };
-  }, []);
+    renderOrbs();
+  }, [renderOrbs]);
 
-  // Pre-settles the pile on mount: same spawn the old entrance drop used,
-  // simulated to rest synchronously so orbs appear piled with no animation.
+  // Pre-settles the pile on mount: the grid from layoutOrbs is re-simulated
+  // to rest synchronously so orbs appear in an organic pile with no animation.
   const settlePileInstantly = useCallback(() => {
-    const field = fieldRef.current;
     const fieldSize = fieldSizeRef.current;
-    if (!field || !fieldSize || motionsRef.current.length !== BUBBLES.length) {
+    if (!fieldSize || motionsRef.current.length !== BUBBLES.length) {
+      return;
+    }
+
+    // Reduced-motion users get the composed grid pile as-is: no drop, no
+    // simulation, same settled look.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      renderOrbs();
+      fitFieldToPile();
       return;
     }
 
@@ -468,7 +488,10 @@ export default function OrbAccumulationFooter() {
       motion.restTime = 0;
     });
 
-    for (let step = 0; step < 1800; step += 1) {
+    // 900 steps (15s of sim time) is plenty: the early-exit above breaks as
+    // soon as everything rests, typically within a few hundred steps. The old
+    // 1800-step budget only burned main-thread time on already-settled piles.
+    for (let step = 0; step < 900; step += 1) {
       if (!stepPhysics(1 / 60)) break;
     }
     // Safety net: anything still moving drops straight to the floor instead
@@ -484,7 +507,6 @@ export default function OrbAccumulationFooter() {
       motion.restTime = 0;
     });
 
-    field.dataset.dropState = "settled";
     renderOrbs();
     fitFieldToPile();
   }, [fitFieldToPile, renderOrbs, stepPhysics]);
@@ -515,24 +537,37 @@ export default function OrbAccumulationFooter() {
       return;
     }
 
+    // First mount: derive the field height from the content (rows × step +
+    // tallest orb) instead of the CSS placeholder, so the grid never clamps
+    // rows on top of each other and the footer opens at pile height.
     const columnCount = Math.max(9, Math.ceil(nextSize.width / 116));
     const rowStep = clamp(nextSize.width * 0.15, 52, 180);
+    const orbSizes = ACCUMULATION_BUBBLES.map(
+      (bubble, index) => orbRefs.current[index]?.offsetWidth || bubble.size,
+    );
+    const totalRows = Math.ceil(BUBBLES.length / columnCount);
+    const pileHeight = (totalRows - 1) * rowStep + Math.max(...orbSizes);
+    const size = {
+      width: nextSize.width,
+      height: Math.max(FIELD_MIN_HEIGHT, Math.round(pileHeight + PILE_HEADROOM)),
+    };
+    field.style.height = `${size.height}px`;
     motionsRef.current = ACCUMULATION_BUBBLES.map((bubble, index) => {
-      const orbSize = orbRefs.current[index]?.offsetWidth || bubble.size;
+      const orbSize = orbSizes[index];
       const row = Math.floor(index / columnCount);
       const column = index % columnCount;
       const rowCount = Math.min(columnCount, BUBBLES.length - row * columnCount);
       const jitterX = ((index * 17) % 13) - 6;
       const jitterY = ((index * 29) % 9) - 4;
       const x = clamp(
-        ((column + 0.5) / rowCount) * nextSize.width - orbSize * 0.5 + jitterX,
+        ((column + 0.5) / rowCount) * size.width - orbSize * 0.5 + jitterX,
         0,
-        Math.max(0, nextSize.width - orbSize),
+        Math.max(0, size.width - orbSize),
       );
       const y = clamp(
-        nextSize.height - orbSize - row * rowStep + jitterY,
+        size.height - orbSize - row * rowStep + jitterY,
         0,
-        Math.max(0, nextSize.height - orbSize),
+        Math.max(0, size.height - orbSize),
       );
 
       return {
@@ -548,9 +583,8 @@ export default function OrbAccumulationFooter() {
         restTime: 0,
       };
     });
-    fieldSizeRef.current = nextSize;
+    fieldSizeRef.current = size;
     field.dataset.ready = "true";
-    field.dataset.dropState = "settled";
     renderOrbs();
   }, [fitFieldToPile, renderOrbs]);
 
@@ -559,11 +593,46 @@ export default function OrbAccumulationFooter() {
     if (!field) return;
 
     layoutOrbs();
-    settlePileInstantly();
-    const resizeObserver = new ResizeObserver(layoutOrbs);
+    lastWidthRef.current = field.clientWidth;
+    // The drop simulation is pure main-thread physics (~hundreds of collision
+    // passes). The grid pile from layoutOrbs is already settled and correct,
+    // so defer the organic re-settle until the browser is idle: identical
+    // final pile, zero first-paint blocking.
+    const scheduleIdle = (
+      callback: () => void,
+    ): { cancel: () => void } => {
+      const idleWindow = window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      };
+      if (typeof idleWindow.requestIdleCallback === "function") {
+        const id = idleWindow.requestIdleCallback(callback, { timeout: 1200 });
+        return {
+          cancel: () => idleWindow.cancelIdleCallback?.(id),
+        };
+      }
+      const id = window.setTimeout(callback, 0);
+      return { cancel: () => window.clearTimeout(id) };
+    };
+    const idleSettle = scheduleIdle(() => {
+      // A user interaction before idle work runs wins: never yank a dragged
+      // or flying orb back to the simulated spawn.
+      if (dragRef.current.index !== -1 || frameRef.current !== null) return;
+      settlePileInstantly();
+    });
+    // fitFieldToPile() writes field height, which would otherwise re-trigger
+    // this observer and rescale the pile in a feedback loop. Width-only
+    // relayout converges: height follows the pile, never leads it.
+    const resizeObserver = new ResizeObserver(() => {
+      const nextWidth = field.clientWidth;
+      if (Math.abs(nextWidth - lastWidthRef.current) <= 1) return;
+      lastWidthRef.current = nextWidth;
+      layoutOrbs();
+    });
     resizeObserver.observe(field);
 
     return () => {
+      idleSettle.cancel();
       resizeObserver.disconnect();
       stopAnimation();
     };
@@ -707,15 +776,11 @@ export default function OrbAccumulationFooter() {
   };
 
   return (
-    <footer aria-label="Collected orb footer">
-      
-
+    <footer aria-label="Collected orb footer" className="orbAccumulationFooter">
       <div
         ref={fieldRef}
         className="orbPlayground"
         data-ready="false"
-        data-drop-state="ready"
-        data-orb-count={BUBBLES.length}
       >
         <div className="orbPile">
           {ACCUMULATION_BUBBLES.map((bubble, index) => {

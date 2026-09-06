@@ -26,9 +26,13 @@
   filter: drop-shadow(0 14px 26px rgba(14, 20, 30, 0.16))
     drop-shadow(0 4px 10px rgba(14, 20, 30, 0.12));
 }
-/* tilt disabled (footer pile): no hover paint, inherit drag cursor */
+/* tilt disabled (footer pile): no hover paint, inherit drag cursor.
+ * Also release the permanent compositor layer: 32 piled orbs each holding a
+ * GPU backing store is pure memory pressure for elements that only move
+ * during rare drag/physics bursts (transforms composite fine without it). */
 .orb[data-tilt="off"] {
   cursor: inherit;
+  will-change: auto;
 }
 
 .orbFrame {

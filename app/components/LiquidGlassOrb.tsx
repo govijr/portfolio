@@ -762,8 +762,15 @@ function createOrbRenderer(
 ): OrbRenderer | null {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
-    antialias: true,
+    // The shader performs its own analytic edge feathering, so MSAA only
+    // burns fill-rate for zero visual gain. Depth/stencil are unused by a
+    // single fullscreen-triangle pass.
+    antialias: false,
+    depth: false,
+    stencil: false,
     premultipliedAlpha: false,
+    powerPreference: "low-power",
+    desynchronized: true,
   });
 
   if (!gl) return null;
@@ -857,6 +864,9 @@ function createOrbRenderer(
       new Uint8Array([255, 255, 255, 0]),
     );
 
+    // UNPACK_FLIP_Y is context state, not per-upload state. Set once.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+
     let state: RendererState = {
       progress: 0,
       velocity: 0,
@@ -873,13 +883,99 @@ function createOrbRenderer(
     let frame: number | null = null;
     const startedAt = performance.now();
 
-    const render = (now: number) => {
-      if (destroyed || !program) return;
+    // Cached CSS size, maintained by ResizeObserver. The previous loop called
+    // getBoundingClientRect() every frame (a forced sync layout on the hot
+    // path) and reallocated the backing store mid-animation whenever the orb
+    // scaled. Now the loop reads cached values and only reallocates when the
+    // rounded size actually changes.
+    let cssWidth = canvas.clientWidth || 1;
+    let cssHeight = canvas.clientHeight || 1;
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver((entries) => {
+        const box = entries[0]?.contentRect;
+        if (!box) return;
+        if (box.width > 0) cssWidth = box.width;
+        if (box.height > 0) cssHeight = box.height;
+      });
+      resizeObserver.observe(canvas);
+    }
 
-      const rect = canvas.getBoundingClientRect();
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-      const width = Math.max(1, Math.round(rect.width * pixelRatio));
-      const height = Math.max(1, Math.round(rect.height * pixelRatio));
+    // The environment texture is a full-canvas CPU->GPU upload. The previous
+    // loop re-uploaded it at 60fps plus two getBoundingClientRect() calls per
+    // frame. The lens integrates the env over a broad footprint, so a 30Hz
+    // refresh is visually identical while halving upload + layout cost.
+    let uploadTick = 0;
+    let lastSceneW = 0;
+    let lastSceneH = 0;
+    let sceneIsReady = false;
+    let inViewport = true;
+    let staticRendered = false;
+    let intersectionObserver: IntersectionObserver | null = null;
+
+    const syncSceneUniforms = () => {
+      const sceneCanvas = sceneCanvasRef.current;
+      if (
+        sceneCanvas
+        && sceneCanvas.dataset.ready === "true"
+        && sceneCanvas.width > 1
+        && sceneCanvas.height > 1
+      ) {
+        const sceneRect = sceneCanvas.getBoundingClientRect();
+        const orbRect = canvas.getBoundingClientRect();
+        if (sceneRect.width <= 0 || sceneRect.height <= 0 || orbRect.width <= 0) {
+          return;
+        }
+        const scenePixelRatio = sceneCanvas.width / sceneRect.width;
+        // Give the hero a broad optical neighborhood. Its lower limb should
+        // be able to gather the nearby bouquet, not just the empty pixels
+        // immediately beneath the orb.
+        const sceneBoundsWidth = orbRect.width * 2.55 * scenePixelRatio;
+        const sceneBoundsHeight = orbRect.height * 3.10 * scenePixelRatio;
+        const orbCenterX = (orbRect.left - sceneRect.left + orbRect.width * 0.5)
+          * scenePixelRatio;
+        const orbCenterY = (orbRect.top - sceneRect.top + orbRect.height * 0.5)
+          * scenePixelRatio;
+        // The field canvas already uses the browser's top-left image space;
+        // leave it unflipped so the hero's lower limb samples the bouquet
+        // above it instead of the empty page below.
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          sceneCanvas,
+        );
+        gl.uniform2f(sceneResolution, sceneCanvas.width, sceneCanvas.height);
+        gl.uniform4f(
+          sceneBounds,
+          orbCenterX - sceneBoundsWidth * 0.5,
+          orbCenterY - sceneBoundsHeight * 0.5,
+          sceneBoundsWidth,
+          sceneBoundsHeight,
+        );
+        gl.uniform1f(sceneReady, 1);
+        lastSceneW = sceneCanvas.width;
+        lastSceneH = sceneCanvas.height;
+        sceneIsReady = true;
+      } else if (!sceneIsReady) {
+        // Uniforms persist on the program, so the fallback only needs to be
+        // written once until a real scene arrives.
+        gl.uniform2f(sceneResolution, 1, 1);
+        gl.uniform4f(sceneBounds, 0, 0, 1, 1);
+        gl.uniform1f(sceneReady, 0);
+      }
+    };
+
+    const drawFrame = (now: number) => {
+      if (!program) return;
+      // The hero is smooth gradients + analytic edges: capping the backing
+      // store at CSS pixels (DPR 1) quarters fragment work vs DPR 2 with no
+      // perceptible change to the glass.
+      const pixelRatio = 1;
+      const width = Math.max(1, Math.round(cssWidth * pixelRatio));
+      const height = Math.max(1, Math.round(cssHeight * pixelRatio));
 
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
@@ -902,56 +998,69 @@ function createOrbRenderer(
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, sceneTexture);
       gl.uniform1i(sceneTextureUniform, 0);
+      uploadTick += 1;
       const sceneCanvas = sceneCanvasRef.current;
-      if (
-        sceneCanvas
-        && sceneCanvas.dataset.ready === "true"
-        && sceneCanvas.width > 1
-        && sceneCanvas.height > 1
-      ) {
-        const sceneRect = sceneCanvas.getBoundingClientRect();
-        const orbRect = canvas.getBoundingClientRect();
-        const scenePixelRatio = sceneCanvas.width / Math.max(sceneRect.width, 1);
-        // Give the hero a broad optical neighborhood. Its lower limb should
-        // be able to gather the nearby bouquet, not just the empty pixels
-        // immediately beneath the orb.
-        const sceneBoundsWidth = orbRect.width * 2.55 * scenePixelRatio;
-        const sceneBoundsHeight = orbRect.height * 3.10 * scenePixelRatio;
-        const orbCenterX = (orbRect.left - sceneRect.left + orbRect.width * 0.5)
-          * scenePixelRatio;
-        const orbCenterY = (orbRect.top - sceneRect.top + orbRect.height * 0.5)
-          * scenePixelRatio;
-        // The field canvas already uses the browser's top-left image space;
-        // leave it unflipped so the hero's lower limb samples the bouquet
-        // above it instead of the empty page below.
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        gl.texImage2D(
-          gl.TEXTURE_2D,
-          0,
-          gl.RGBA,
-          gl.RGBA,
-          gl.UNSIGNED_BYTE,
-          sceneCanvas,
-        );
-        gl.uniform2f(sceneResolution, sceneCanvas.width, sceneCanvas.height);
-        gl.uniform4f(
-          sceneBounds,
-          orbCenterX - sceneBoundsWidth * 0.5,
-          orbCenterY - sceneBoundsHeight * 0.5,
-          sceneBoundsWidth,
-          sceneBoundsHeight,
-        );
-        gl.uniform1f(sceneReady, 1);
-      } else {
-        gl.uniform2f(sceneResolution, 1, 1);
-        gl.uniform4f(sceneBounds, 0, 0, 1, 1);
-        gl.uniform1f(sceneReady, 0);
+      const sceneSizeChanged = !!sceneCanvas
+        && (sceneCanvas.width !== lastSceneW || sceneCanvas.height !== lastSceneH);
+      if (uploadTick % 2 === 0 || sceneSizeChanged || !sceneIsReady) {
+        syncSceneUniforms();
       }
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
 
+    const stopLoop = () => {
+      if (frame !== null) {
+        cancelAnimationFrame(frame);
+        frame = null;
+      }
+    };
+
+    const render = (now: number) => {
+      frame = null;
+      if (destroyed || !program || !inViewport) return;
+      if (reducedMotion) {
+        // A frozen clock means every frame is identical: render once per
+        // state change instead of burning 60fps redrawing a still image.
+        if (staticRendered) return;
+        staticRendered = true;
+        drawFrame(now);
+        return;
+      }
+      drawFrame(now);
       frame = requestAnimationFrame(render);
     };
+
+    const ensureLoop = () => {
+      if (destroyed || frame !== null || !inViewport) return;
+      frame = requestAnimationFrame(render);
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        if (reducedMotion) staticRendered = false;
+        ensureLoop();
+      }
+    };
+
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          inViewport = entries[0]?.isIntersecting ?? true;
+          if (inViewport) {
+            if (reducedMotion) staticRendered = false;
+            ensureLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0 },
+      );
+      intersectionObserver.observe(canvas);
+    }
+    document.addEventListener("visibilitychange", handleVisibility);
 
     frame = requestAnimationFrame(render);
 
@@ -959,7 +1068,10 @@ function createOrbRenderer(
       destroy() {
         if (destroyed) return;
         destroyed = true;
-        if (frame !== null) cancelAnimationFrame(frame);
+        stopLoop();
+        document.removeEventListener("visibilitychange", handleVisibility);
+        intersectionObserver?.disconnect();
+        resizeObserver?.disconnect();
         if (sceneTexture) gl.deleteTexture(sceneTexture);
         if (buffer) gl.deleteBuffer(buffer);
         if (program) gl.deleteProgram(program);
@@ -967,7 +1079,16 @@ function createOrbRenderer(
         if (fragment) gl.deleteShader(fragment);
       },
       setReducedMotion(reduced) {
+        if (reduced === reducedMotion) return;
         reducedMotion = reduced;
+        // Switching modes needs one frame to (freeze | resume) the clock.
+        staticRendered = false;
+        if (reduced) {
+          stopLoop();
+          ensureLoop();
+        } else {
+          ensureLoop();
+        }
       },
       setState(next) {
         state = {
@@ -983,6 +1104,11 @@ function createOrbRenderer(
           dragOffsetX: clamp(next.dragOffsetX ?? state.dragOffsetX, -1, 1),
           dragOffsetY: clamp(next.dragOffsetY ?? state.dragOffsetY, -1, 1),
         };
+        if (reducedMotion) {
+          // The static frame depends on state: re-render exactly once.
+          staticRendered = false;
+          ensureLoop();
+        }
       },
     };
   } catch (error) {
@@ -1107,8 +1233,15 @@ export default function LiquidGlassOrb({
       progressRef.current = nextProgress;
       velocityRef.current = velocity;
       lastCenterRef.current = { x: centerX, y: centerY };
-      orb.style.left = `${centerX - visualSize * 0.5}px`;
-      orb.style.top = `${centerY - visualSize * 0.5}px`;
+      // Compositor-only positioning: left/top writes force sync layout on
+      // every drag/snap frame, while translate3d composites without reflow.
+      // The button's CSS origin is top:0/left:0, so this renders identically.
+      if (!orb.dataset.positioned) {
+        orb.style.left = "0px";
+        orb.style.top = "0px";
+        orb.dataset.positioned = "true";
+      }
+      orb.style.transform = `translate3d(${(centerX - visualSize * 0.5).toFixed(2)}px, ${(centerY - visualSize * 0.5).toFixed(2)}px, 0)`;
       orb.style.setProperty("--orb-size", `${visualSize}px`);
       orb.style.setProperty("--orb-progress", nextProgress.toFixed(4));
       orb.dataset.progress = nextProgress.toFixed(4);
@@ -1462,7 +1595,7 @@ export default function LiquidGlassOrb({
     >
       <div className={styles.atmosphere} aria-hidden="true" />
       <header className={styles.headline} aria-hidden={anchored}>
-        <h1 className="m-0 grid gap-[0.04em] text-3xl tracking-tight font-semibold text-balance text-[#181a1e] 
+        <h1 className="m-0 grid gap-[0.04em] text-xl sm:text-3xl tracking-tight font-semibold text-balance text-[#181a1e] 
         max-[600px]:text-[clamp(34px,9.5vw,52px)]">
           <span>I'm Govi <br/> Good to see you here :) </span>
         </h1>
