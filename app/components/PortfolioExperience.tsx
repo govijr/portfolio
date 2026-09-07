@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import LiquidGlassOrb from "./LiquidGlassOrb";
 import "./PortfolioExperience.css";
 
-const ENTRY_CONTENT_DELAY_MS = 1100;
+const ENTRY_CONTENT_DELAY_MS = 720;
 
 type PortfolioExperienceProps = {
   children: ReactNode;
@@ -29,9 +29,9 @@ export default function PortfolioExperience({
       return;
     }
 
-    // The field becomes active as soon as the anchor settles, but its first
-    // bubble still needs a moment to grow out from inside the hero. Keep the
-    // story hidden until that first emission is visibly underway.
+    // Entry is called after the refraction phase begins. Keep the story behind
+    // that transition long enough for the new material to read as a separate
+    // beat instead of arriving on the same frame as the hero.
     revealTimerRef.current = window.setTimeout(() => {
       revealTimerRef.current = null;
       setEntered(true);

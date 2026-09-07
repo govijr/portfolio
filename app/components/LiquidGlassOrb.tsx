@@ -45,6 +45,9 @@ type OrbLayout = {
   viewportHeight: number;
 };
 
+const ENTRY_REFRACTION_DELAY_MS = 500;
+const ENTRY_MATERIAL_HOLD_PROGRESS = 0.74;
+
 const VERTEX_SHADER = `#version 300 es
 in vec2 a_position;
 
@@ -1146,6 +1149,7 @@ export default function LiquidGlassOrb({
   const velocityRef = useRef(0);
   const lastCenterRef = useRef({ x: 0, y: 0 });
   const snapFrameRef = useRef<number | null>(null);
+  const entrySequenceTimerRef = useRef<number | null>(null);
   const reducedMotionRef = useRef(false);
   const anchoredRef = useRef(false);
   const dragRef = useRef({
@@ -1159,11 +1163,43 @@ export default function LiquidGlassOrb({
   const [anchored, setAnchored] = useState(false);
   const [radiating, setRadiating] = useState(false);
 
+  const cancelEntrySequence = useCallback(() => {
+    if (entrySequenceTimerRef.current !== null) {
+      window.clearTimeout(entrySequenceTimerRef.current);
+      entrySequenceTimerRef.current = null;
+    }
+  }, []);
+
+  const startEntrySequence = useCallback(() => {
+    cancelEntrySequence();
+
+    if (reducedMotionRef.current) {
+      rendererRef.current?.setState({ progress: 1 });
+      orbRef.current?.setAttribute("data-material-progress", "1.0000");
+      onEntryChange?.(true);
+      return;
+    }
+
+    // The field is already emitting when this timer starts. Keeping the
+    // material below the shader's entered threshold until now prevents the
+    // settle animation from revealing refractions before the first emission.
+    entrySequenceTimerRef.current = window.setTimeout(() => {
+      entrySequenceTimerRef.current = null;
+      rendererRef.current?.setState({ progress: 1 });
+      orbRef.current?.setAttribute("data-material-progress", "1.0000");
+      onEntryChange?.(true);
+    }, ENTRY_REFRACTION_DELAY_MS);
+  }, [cancelEntrySequence, onEntryChange]);
+
   const commitOrb = useCallback(
     (
       nextCenterX: number,
       nextCenterY: number,
-      options: { progress?: number; velocity?: number } = {},
+      options: {
+        progress?: number;
+        rendererProgress?: number;
+        velocity?: number;
+      } = {},
     ) => {
       const root = rootRef.current;
       const orb = orbRef.current;
@@ -1252,12 +1288,18 @@ export default function LiquidGlassOrb({
       root.style.setProperty("--drag-light", dragLight.toFixed(4));
       root.style.setProperty("--caustic-x", `${-dragOffsetX * size * 0.34}px`);
       root.style.setProperty("--caustic-y", `${-dragOffsetY * size * 0.34}px`);
+      const rendererProgress = options.rendererProgress ?? (
+        !anchoredRef.current && nextProgress > ENTRY_MATERIAL_HOLD_PROGRESS
+          ? ENTRY_MATERIAL_HOLD_PROGRESS
+          : nextProgress
+      );
       rendererRef.current?.setState({
-        progress: nextProgress,
+        progress: rendererProgress,
         velocity,
         dragOffsetX,
         dragOffsetY,
       });
+      orb.setAttribute("data-material-progress", rendererProgress.toFixed(4));
     },
     [],
   );
@@ -1267,12 +1309,14 @@ export default function LiquidGlassOrb({
       cancelAnimationFrame(snapFrameRef.current);
       snapFrameRef.current = null;
     }
-  }, []);
+    cancelEntrySequence();
+  }, [cancelEntrySequence]);
 
   const snapTo = useCallback(
     (nextAnchored: boolean) => {
       cancelSnap();
       const wasAnchored = anchoredRef.current;
+      const entering = nextAnchored && !wasAnchored;
       anchoredRef.current = nextAnchored;
       setAnchored(nextAnchored);
       // Keep the live environment running while an already-entered hero is
@@ -1307,6 +1351,7 @@ export default function LiquidGlassOrb({
       if (reducedMotionRef.current) {
         commitOrb(destinationX, destinationY, {
           progress: destinationProgress,
+          rendererProgress: entering ? 1 : undefined,
           velocity: 0,
         });
         rootRef.current?.style.setProperty("--drag-activity", "0");
@@ -1318,7 +1363,11 @@ export default function LiquidGlassOrb({
           dragOriginY: 0,
         });
         setRadiating(nextAnchored);
-        onEntryChange?.(nextAnchored);
+        if (entering) {
+          onEntryChange?.(true);
+        } else {
+          onEntryChange?.(nextAnchored);
+        }
         return;
       }
 
@@ -1351,6 +1400,9 @@ export default function LiquidGlassOrb({
             progress:
               startProgress
               + (destinationProgress - startProgress) * progressEased,
+            rendererProgress: entering
+              ? ENTRY_MATERIAL_HOLD_PROGRESS
+              : undefined,
             velocity: springVelocity,
           },
         );
@@ -1361,6 +1413,9 @@ export default function LiquidGlassOrb({
           snapFrameRef.current = null;
           commitOrb(destinationX, destinationY, {
             progress: destinationProgress,
+            rendererProgress: entering
+              ? ENTRY_MATERIAL_HOLD_PROGRESS
+              : undefined,
             velocity: 0,
           });
           rootRef.current?.style.setProperty("--drag-activity", "0");
@@ -1371,8 +1426,12 @@ export default function LiquidGlassOrb({
             dragOriginX: 0,
             dragOriginY: 0,
           });
-          setRadiating(nextAnchored);
-          onEntryChange?.(nextAnchored);
+          if (entering) {
+            setRadiating(true);
+          } else {
+            setRadiating(nextAnchored);
+            onEntryChange?.(nextAnchored);
+          }
         }
       };
 
@@ -1465,10 +1524,11 @@ export default function LiquidGlassOrb({
 
     return () => {
       cancelSnap();
+      cancelEntrySequence();
       motionPreference.removeEventListener("change", updateMotionPreference);
       window.removeEventListener("resize", updateLayout);
     };
-  }, [cancelSnap, commitOrb]);
+  }, [cancelEntrySequence, cancelSnap, commitOrb]);
 
   const updatePointer = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -1597,7 +1657,7 @@ export default function LiquidGlassOrb({
       <header className={styles.headline} aria-hidden={anchored}>
         <h1 className="m-0 grid gap-[0.04em] sm:text-3xl tracking-tight font-semibold text-balance text-[#181a1e] 
         text-2xl">
-          <span>I'm Govi <br/> Good to see you :) </span>
+          <span>I&apos;m Govi <br/> Good to see you :) </span>
         </h1>
       </header>
       <RadiatingOrbField
@@ -1605,6 +1665,7 @@ export default function LiquidGlassOrb({
         anchorRef={orbRef}
         sceneCanvasRef={sceneCanvasRef}
         sceneCaptureRef={sceneCaptureRef}
+        onFirstEmission={startEntrySequence}
       />
 
       <button

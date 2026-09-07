@@ -101,8 +101,8 @@ const COOKING: IndexItem[] = [
 ];
 
 const SOCIALS = [
-  { label: "email", href: "mailto:hello@example.com" },
-  { label: "x", href: "https://x.com/" },
+  { label: "email", href: "mailto:govvijr@gmail.com" },
+  { label: "x", href: "https://x.com/kirtandopamine" },
   { label: "github", href: `https://github.com/${GITHUB_USERNAME}` },
 ];
 

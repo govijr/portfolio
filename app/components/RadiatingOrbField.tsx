@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, RefObject } from "react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { ORB_ART_IMAGES } from "./OrbGallery";
 import styles from "./RadiatingOrbField.module.css";
@@ -11,6 +11,7 @@ type RadiatingOrbFieldProps = {
   anchorRef: RefObject<HTMLButtonElement | null>;
   sceneCanvasRef: RefObject<HTMLCanvasElement | null>;
   sceneCaptureRef: RefObject<HTMLCanvasElement | null>;
+  onFirstEmission?: () => void;
 };
 
 type BubbleTone =
@@ -712,17 +713,55 @@ export default function RadiatingOrbField({
   anchorRef,
   sceneCanvasRef,
   sceneCaptureRef,
+  onFirstEmission,
 }: RadiatingOrbFieldProps) {
   const fieldRef = useRef<HTMLDivElement>(null);
   const slotsRef = useRef<Array<HTMLDivElement | null>>([]);
   const particlesRef = useRef<ParticleState[]>([]);
   const frameRef = useRef<number | null>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
+  const bubbleRendererRef = useRef<BubbleRenderer | null>(null);
+  const bubbleContextRef = useRef<CanvasRenderingContext2D | null>(null);
+  const captureContextRef = useRef<CanvasRenderingContext2D | null>(null);
+
+  const initializeBubbleRenderer = useCallback(() => {
+    if (bubbleRendererRef.current || bubbleContextRef.current) return;
+
+    const field = fieldRef.current;
+    const canvas = sceneCanvasRef.current;
+    const captureCanvas = sceneCaptureRef.current;
+    if (!field || !canvas) return;
+
+    const bubbleRenderer = createBubbleRenderer(canvas);
+    const context = bubbleRenderer ? null : canvas.getContext("2d", { alpha: true });
+    if (!bubbleRenderer && !context) return;
+
+    bubbleRendererRef.current = bubbleRenderer;
+    bubbleContextRef.current = context;
+    captureContextRef.current = captureCanvas?.getContext("2d", { alpha: true }) ?? null;
+    field.dataset.renderer = bubbleRenderer ? "webgl" : "fallback";
+  }, [sceneCanvasRef, sceneCaptureRef]);
+
+  useEffect(() => {
+    // Warm the hidden field after the first paint so the initial page remains
+    // responsive, while normal browsing still has the renderer ready before
+    // a deliberate swipe. If entry happens sooner, the active effect below
+    // initializes it on demand.
+    const warmupTimer = window.setTimeout(initializeBubbleRenderer, 1000);
+    return () => window.clearTimeout(warmupTimer);
+  }, [initializeBubbleRenderer]);
+
+  useEffect(() => () => {
+    bubbleRendererRef.current?.destroy();
+    bubbleRendererRef.current = null;
+    bubbleContextRef.current = null;
+    captureContextRef.current = null;
+    fieldRef.current?.setAttribute("data-renderer", "fallback");
+  }, []);
 
   useEffect(() => {
     const field = fieldRef.current;
     const canvas = sceneCanvasRef.current;
-    const captureCanvas = sceneCaptureRef.current;
     const anchor = anchorRef.current;
     if (!field || !canvas || !anchor) return;
 
@@ -740,17 +779,18 @@ export default function RadiatingOrbField({
       return;
     }
 
+    initializeBubbleRenderer();
     const initialGeometry = readGeometry(field, anchor);
     if (!initialGeometry) return;
 
-    // WebGL owns the visible scene texture whenever the browser supports it.
-    // The old 2D crop remains available as a fallback, but never shares a
-    // canvas context with the shader pass.
-    const bubbleRenderer = createBubbleRenderer(canvas);
-    const context = bubbleRenderer ? null : canvas.getContext("2d", { alpha: true });
-    const captureContext = captureCanvas?.getContext("2d", { alpha: true }) ?? null;
+    // WebGL is initialized once while the field is hidden and reused for each
+    // entry. Recompiling the bubble program at swipe time blocked the first
+    // emission and made the refraction phase appear to jump ahead.
+    const bubbleRenderer = bubbleRendererRef.current;
+    const context = bubbleContextRef.current;
+    const captureCanvas = sceneCaptureRef.current;
+    const captureContext = captureContextRef.current;
     if (!bubbleRenderer && !context) return;
-    field.dataset.renderer = bubbleRenderer ? "webgl" : "fallback";
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const slots = slotsRef.current;
@@ -810,6 +850,7 @@ export default function RadiatingOrbField({
     let frameCount = 0;
     let geometryNeedsSync = false;
     let fieldVisible = true;
+    let firstEmissionReported = false;
 
     const handlePointerMove = (event: PointerEvent) => {
       pointerRef.current = { x: event.clientX, y: event.clientY };
@@ -1079,6 +1120,10 @@ export default function RadiatingOrbField({
       }
 
       renderParticles(time, frameCount % 2 === 0);
+      if (!firstEmissionReported) {
+        firstEmissionReported = true;
+        onFirstEmission?.();
+      }
       if (!reducedMotion) {
         scheduleFrame();
       }
@@ -1133,9 +1178,8 @@ export default function RadiatingOrbField({
       // Preserve the last scene frame between active/drag states. The hero
       // shader uses it as its live environment while the bouquet is hidden;
       // a later active pass overwrites it on the next animation frame.
-      bubbleRenderer?.destroy();
     };
-  }, [active, anchorRef, sceneCanvasRef, sceneCaptureRef]);
+  }, [active, anchorRef, initializeBubbleRenderer, onFirstEmission, sceneCanvasRef, sceneCaptureRef]);
 
   return (
     <div
