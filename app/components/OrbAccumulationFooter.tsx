@@ -53,6 +53,9 @@ const INITIAL_DRAG: DragState = {
   travelled: 0,
 };
 
+const FOOTER_IMAGE_WIDTH = 320;
+const FOOTER_IMAGE_QUALITY = 78;
+
 const ACCUMULATION_BUBBLES = (() => {
   const sorted = [...BUBBLES].sort((first, second) => second.size - first.size);
   const ordered = [] as typeof sorted;
@@ -76,10 +79,19 @@ function clamp(value: number, minimum: number, maximum: number) {
 }
 
 function imageSource(source: string) {
-  // Local public/ assets serve directly; only remote URLs need the proxy.
+  // Local public/ assets serve directly. Remote footer artwork is requested as
+  // a square WebP sized for a marble instead of downloading multi-megabyte
+  // source PNGs into a dense pile.
   if (source.startsWith("/")) return source;
-  return `/api/orb-image?src=${encodeURIComponent(source)}`;
+  const params = new URLSearchParams({
+    src: source,
+    width: String(FOOTER_IMAGE_WIDTH),
+    quality: String(FOOTER_IMAGE_QUALITY),
+  });
+  return `/api/orb-image?${params.toString()}`;
 }
+
+const PRELOADED_IMAGE_SOURCES = [...new Set(SCENE_SOURCES.map(imageSource))];
 
 function pileBubbleSize(diameter: number) {
   const scaled = diameter * 0.94;
@@ -175,8 +187,11 @@ export default function OrbAccumulationFooter() {
           : "flying";
       if (states[index] === state) return;
       states[index] = state;
+      // Keep the grabbed orb in its authored pile order. It remains a
+      // pointer-captured kinematic body, but is no longer painted above
+      // every other marble while it is being moved through the pile.
       orb.style.zIndex = motion.grabbed
-        ? "100"
+        ? String(10 + index)
         : String(10 + index + (motion.settled ? 0 : 40));
       orb.dataset.motion = state;
       // While an orb moves, drop its most expensive paint work
@@ -246,72 +261,89 @@ export default function OrbAccumulationFooter() {
 
     // Resolve full circle contacts so momentum travels through the pile. A
     // settled orb acts like a heavy body until a hard impact wakes it up.
-    for (let firstIndex = 0; firstIndex < motionsRef.current.length; firstIndex += 1) {
-      const firstOrb = motionsRef.current[firstIndex];
-      for (let secondIndex = firstIndex + 1; secondIndex < motionsRef.current.length; secondIndex += 1) {
-        const secondOrb = motionsRef.current[secondIndex];
-        if (firstOrb.grabbed && secondOrb.grabbed) continue;
-        if (firstOrb.settled && secondOrb.settled) continue;
+    // Pointer moves use a zero-duration step, so three contact passes push a
+    // dragged orb through a short chain instead of letting it tunnel through.
+    const contactPasses = delta === 0 ? 3 : 1;
+    for (let contactPass = 0; contactPass < contactPasses; contactPass += 1) {
+      for (let firstIndex = 0; firstIndex < motionsRef.current.length; firstIndex += 1) {
+        const firstOrb = motionsRef.current[firstIndex];
+        for (let secondIndex = firstIndex + 1; secondIndex < motionsRef.current.length; secondIndex += 1) {
+          const secondOrb = motionsRef.current[secondIndex];
+          if (firstOrb.grabbed && secondOrb.grabbed) continue;
+          if (firstOrb.settled && secondOrb.settled) continue;
 
-        const distanceX = (secondOrb.x + secondOrb.size * 0.5) - (firstOrb.x + firstOrb.size * 0.5);
-        const distanceY = (secondOrb.y + secondOrb.size * 0.5) - (firstOrb.y + firstOrb.size * 0.5);
-        const minimumDistance = (firstOrb.size + secondOrb.size) * 0.5;
-        // Broad phase on squared distance — skips the sqrt for separated pairs.
-        const distSq = distanceX * distanceX + distanceY * distanceY;
-        if (distSq >= minimumDistance * minimumDistance) continue;
-        const distance = Math.sqrt(distSq);
+          const distanceX = (secondOrb.x + secondOrb.size * 0.5) - (firstOrb.x + firstOrb.size * 0.5);
+          const distanceY = (secondOrb.y + secondOrb.size * 0.5) - (firstOrb.y + firstOrb.size * 0.5);
+          const minimumDistance = (firstOrb.size + secondOrb.size) * 0.5;
+          // Broad phase on squared distance — skips the sqrt for separated pairs.
+          const distSq = distanceX * distanceX + distanceY * distanceY;
+          if (distSq >= minimumDistance * minimumDistance) continue;
+          const distance = Math.sqrt(distSq);
 
-        const normalX = distance > 0.001 ? distanceX / distance : 1;
-        const normalY = distance > 0.001 ? distanceY / distance : 0;
-        const separation = minimumDistance - distance;
-        const relativeVelocityX = secondOrb.velocityX - firstOrb.velocityX;
-        const relativeVelocityY = secondOrb.velocityY - firstOrb.velocityY;
-        const normalVelocity = relativeVelocityX * normalX + relativeVelocityY * normalY;
-
-        if (normalVelocity < -160) {
-          if (firstOrb.settled && !firstOrb.grabbed) {
-            firstOrb.settled = false;
-            firstOrb.restTime = 0;
+          // A grabbed orb is a kinematic body controlled by the pointer. Any
+          // resting neighbor it overlaps must become dynamic before the mass
+          // solve, otherwise both bodies have zero inverse mass and the
+          // original contact was silently skipped.
+          if (firstOrb.grabbed !== secondOrb.grabbed) {
+            const restingOrb = firstOrb.grabbed ? secondOrb : firstOrb;
+            if (restingOrb.settled) {
+              restingOrb.settled = false;
+              restingOrb.restTime = 0;
+            }
           }
-          if (secondOrb.settled && !secondOrb.grabbed) {
-            secondOrb.settled = false;
-            secondOrb.restTime = 0;
+
+          const normalX = distance > 0.001 ? distanceX / distance : 1;
+          const normalY = distance > 0.001 ? distanceY / distance : 0;
+          const separation = minimumDistance - distance;
+          const relativeVelocityX = secondOrb.velocityX - firstOrb.velocityX;
+          const relativeVelocityY = secondOrb.velocityY - firstOrb.velocityY;
+          const normalVelocity = relativeVelocityX * normalX + relativeVelocityY * normalY;
+
+          if (normalVelocity < -160) {
+            if (firstOrb.settled && !firstOrb.grabbed) {
+              firstOrb.settled = false;
+              firstOrb.restTime = 0;
+            }
+            if (secondOrb.settled && !secondOrb.grabbed) {
+              secondOrb.settled = false;
+              secondOrb.restTime = 0;
+            }
           }
+
+          const firstInverseMass = firstOrb.grabbed || firstOrb.settled
+            ? 0
+            : 1 / Math.max(firstOrb.size * firstOrb.size, 1);
+          const secondInverseMass = secondOrb.grabbed || secondOrb.settled
+            ? 0
+            : 1 / Math.max(secondOrb.size * secondOrb.size, 1);
+          const inverseMassTotal = firstInverseMass + secondInverseMass;
+          if (inverseMassTotal <= 0) continue;
+
+          firstOrb.x -= normalX * separation * (firstInverseMass / inverseMassTotal);
+          firstOrb.y -= normalY * separation * (firstInverseMass / inverseMassTotal);
+          secondOrb.x += normalX * separation * (secondInverseMass / inverseMassTotal);
+          secondOrb.y += normalY * separation * (secondInverseMass / inverseMassTotal);
+
+          if (normalVelocity >= 0) continue;
+          const normalImpulse = -(1 + CONTACT_RESTITUTION) * normalVelocity / inverseMassTotal;
+          firstOrb.velocityX -= normalImpulse * normalX * firstInverseMass;
+          firstOrb.velocityY -= normalImpulse * normalY * firstInverseMass;
+          secondOrb.velocityX += normalImpulse * normalX * secondInverseMass;
+          secondOrb.velocityY += normalImpulse * normalY * secondInverseMass;
+
+          const tangentX = -normalY;
+          const tangentY = normalX;
+          const tangentVelocity = relativeVelocityX * tangentX + relativeVelocityY * tangentY;
+          const tangentImpulse = clamp(
+            -tangentVelocity / inverseMassTotal,
+            -normalImpulse * CONTACT_FRICTION,
+            normalImpulse * CONTACT_FRICTION,
+          );
+          firstOrb.velocityX -= tangentImpulse * tangentX * firstInverseMass;
+          firstOrb.velocityY -= tangentImpulse * tangentY * firstInverseMass;
+          secondOrb.velocityX += tangentImpulse * tangentX * secondInverseMass;
+          secondOrb.velocityY += tangentImpulse * tangentY * secondInverseMass;
         }
-
-        const firstInverseMass = firstOrb.grabbed || firstOrb.settled
-          ? 0
-          : 1 / Math.max(firstOrb.size * firstOrb.size, 1);
-        const secondInverseMass = secondOrb.grabbed || secondOrb.settled
-          ? 0
-          : 1 / Math.max(secondOrb.size * secondOrb.size, 1);
-        const inverseMassTotal = firstInverseMass + secondInverseMass;
-        if (inverseMassTotal <= 0) continue;
-
-        firstOrb.x -= normalX * separation * (firstInverseMass / inverseMassTotal);
-        firstOrb.y -= normalY * separation * (firstInverseMass / inverseMassTotal);
-        secondOrb.x += normalX * separation * (secondInverseMass / inverseMassTotal);
-        secondOrb.y += normalY * separation * (secondInverseMass / inverseMassTotal);
-
-        if (normalVelocity >= 0) continue;
-        const normalImpulse = -(1 + CONTACT_RESTITUTION) * normalVelocity / inverseMassTotal;
-        firstOrb.velocityX -= normalImpulse * normalX * firstInverseMass;
-        firstOrb.velocityY -= normalImpulse * normalY * firstInverseMass;
-        secondOrb.velocityX += normalImpulse * normalX * secondInverseMass;
-        secondOrb.velocityY += normalImpulse * normalY * secondInverseMass;
-
-        const tangentX = -normalY;
-        const tangentY = normalX;
-        const tangentVelocity = relativeVelocityX * tangentX + relativeVelocityY * tangentY;
-        const tangentImpulse = clamp(
-          -tangentVelocity / inverseMassTotal,
-          -normalImpulse * CONTACT_FRICTION,
-          normalImpulse * CONTACT_FRICTION,
-        );
-        firstOrb.velocityX -= tangentImpulse * tangentX * firstInverseMass;
-        firstOrb.velocityY -= tangentImpulse * tangentY * firstInverseMass;
-        secondOrb.velocityX += tangentImpulse * tangentX * secondInverseMass;
-        secondOrb.velocityY += tangentImpulse * tangentY * secondInverseMass;
       }
     }
 
@@ -692,15 +724,31 @@ export default function OrbAccumulationFooter() {
       drag.travelled,
       Math.hypot(nextX - motion.x, nextY - motion.y),
     );
-    motion.x = clamp(nextX, -motion.size * 0.20, fieldSize.width - motion.size + motion.size * 0.20);
-    motion.y = clamp(nextY, -motion.size * 0.20, fieldSize.height - motion.size + motion.size * 0.20);
+    const targetX = clamp(nextX, -motion.size * 0.20, fieldSize.width - motion.size + motion.size * 0.20);
+    const targetY = clamp(nextY, -motion.size * 0.20, fieldSize.height - motion.size + motion.size * 0.20);
     motion.velocityX = clamp((pointer.x - drag.lastX) / delta, -1300, 1300);
     motion.velocityY = clamp((pointer.y - drag.lastY) / delta, -1300, 1300);
     motion.rotation += motion.velocityX * delta * 0.018;
     drag.lastX = pointer.x;
     drag.lastY = pointer.y;
     drag.lastTime = now;
+
+    // Sweep the kinematic body along the pointer path. A single large pointer
+    // jump could otherwise move from one side of a neighbor to the other
+    // without ever entering a colliding frame.
+    const startX = motion.x;
+    const startY = motion.y;
+    const distance = Math.hypot(targetX - startX, targetY - startY);
+    const dragSteps = Math.min(10, Math.max(1, Math.ceil(distance / Math.max(motion.size * 0.35, 14))));
+    let pileMoving = false;
+    for (let dragStep = 1; dragStep <= dragSteps; dragStep += 1) {
+      const progress = dragStep / dragSteps;
+      motion.x = startX + (targetX - startX) * progress;
+      motion.y = startY + (targetY - startY) * progress;
+      pileMoving = stepPhysics(0) || pileMoving;
+    }
     renderOrbs();
+    if (pileMoving) startAnimation();
   };
 
   const finishPointer = (index: number, event: ReactPointerEvent<HTMLDivElement>) => {
@@ -776,46 +824,51 @@ export default function OrbAccumulationFooter() {
   };
 
   return (
-    <footer aria-label="Collected orb footer" className="orbAccumulationFooter">
-      <div
-        ref={fieldRef}
-        className="orbPlayground"
-        data-ready="false"
-      >
-        <div className="orbPile">
-          {ACCUMULATION_BUBBLES.map((bubble, index) => {
-            const source = SCENE_SOURCES[bubble.source % SCENE_SOURCES.length];
-            return (
-              <div
-                key={`${bubble.source}-${index}`}
-                ref={(node) => {
-                  orbRefs.current[index] = node;
-                }}
-                className="pileOrb"
-                role="button"
-                tabIndex={0}
-                aria-label={`Move collected orb ${index + 1}`}
-                aria-grabbed={activeIndex === index}
-                style={{ "--pile-size": pileBubbleSize(bubble.size) } as CSSProperties}
-                onPointerDown={(event) => handlePointerDown(index, event)}
-                onPointerMove={(event) => handlePointerMove(index, event)}
-                onPointerUp={(event) => finishPointer(index, event)}
-                onPointerCancel={(event) => handlePointerCancel(index, event)}
-                onKeyDown={(event) => handleKeyDown(index, event)}
-              >
-                <Orb
-                  src={imageSource(source)}
-                  alt=""
-                  size="var(--pile-size)"
-                  colors={["#ffffff", "#dbe8f1", "#b6c7d6"]}
-                  eager={index < 8}
-                  tilt={false}
-                />
-              </div>
-            );
-          })}
+    <>
+      {PRELOADED_IMAGE_SOURCES.map((source) => (
+        <link key={source} rel="preload" as="image" href={source} />
+      ))}
+      <footer aria-label="Collected orb footer" className="orbAccumulationFooter">
+        <div
+          ref={fieldRef}
+          className="orbPlayground"
+          data-ready="false"
+        >
+          <div className="orbPile">
+            {ACCUMULATION_BUBBLES.map((bubble, index) => {
+              const source = SCENE_SOURCES[bubble.source % SCENE_SOURCES.length];
+              return (
+                <div
+                  key={`${bubble.source}-${index}`}
+                  ref={(node) => {
+                    orbRefs.current[index] = node;
+                  }}
+                  className="pileOrb"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Move collected orb ${index + 1}`}
+                  aria-grabbed={activeIndex === index}
+                  style={{ "--pile-size": pileBubbleSize(bubble.size) } as CSSProperties}
+                  onPointerDown={(event) => handlePointerDown(index, event)}
+                  onPointerMove={(event) => handlePointerMove(index, event)}
+                  onPointerUp={(event) => finishPointer(index, event)}
+                  onPointerCancel={(event) => handlePointerCancel(index, event)}
+                  onKeyDown={(event) => handleKeyDown(index, event)}
+                >
+                  <Orb
+                    src={imageSource(source)}
+                    alt=""
+                    size="var(--pile-size)"
+                    colors={["#ffffff", "#dbe8f1", "#b6c7d6"]}
+                    eager={index < 8}
+                    tilt={false}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
-    </footer>
+      </footer>
+    </>
   );
 }

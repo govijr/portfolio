@@ -342,10 +342,15 @@ function bubbleSize(diameter: number) {
 }
 
 function imageSource(source: string) {
-  // Local public/ assets serve directly. Only remote https URLs go through
-  // the /api/orb-image proxy (which allow-lists specific hosts).
+  // Keep WebGL textures small enough to be ready before the first emission.
+  // The footer preloads the same URLs, so these requests share its cache.
   if (source.startsWith("/")) return source;
-  return `/api/orb-image?src=${encodeURIComponent(source)}`;
+  const params = new URLSearchParams({
+    src: source,
+    width: "320",
+    quality: "78",
+  });
+  return `/api/orb-image?${params.toString()}`;
 }
 
 function clamp(value: number, minimum: number, maximum: number) {

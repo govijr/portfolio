@@ -70,13 +70,13 @@ type IndexItem = {
 const COOKING: IndexItem[] = [
   {
     title: "a very cool stealth project",
-    description: "locked. launching later.",
+    description: "private for now. launching later.",
     category: "personal",
     disabled: true,
   },
   {
     title: "another very cool stealth project",
-    description: "also locked. also later.",
+    description: "also private. also coming later.",
     category: "personal",
     disabled: true,
   },
@@ -88,13 +88,13 @@ const COOKING: IndexItem[] = [
   },
   {
     title: "something else",
-    description: "stealth, still.",
+    description: "still under wraps.",
     category: "personal",
     disabled: true,
   },
   {
-    title: "more soon™",
-    description: "launching them one by one.",
+    title: "more coming soon™",
+    description: "releasing them one at a time.",
     category: "gallery",
     disabled: true,
   },
@@ -212,21 +212,20 @@ export default function Home() {
               hi, i&apos;m govi.
             </h2>
             <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-              i build things on computers.
+              i build software.
             </p>
             <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-              i&apos;m a full-stack dev. like, unfortunately,{" "}
-              <em>actually</em> full-stack.
+              i&apos;m a full-stack developer — genuinely, end to end.
             </p>
             <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-              i&apos;ve built low-level stuff in rust &amp; c++, ml stuff in
-              python, web apps in react/typescript, mobile apps in react native
-              &amp; swiftui, macos apps in swift... and a bunch of other things
-              i&apos;ve probably forgotten.
+              i&apos;ve built low-level systems in Rust and C++, machine-learning
+              systems in Python, web apps with React and TypeScript, mobile apps
+              with React Native and SwiftUI, and macOS apps in Swift — along
+              with a few other things i&apos;ve probably forgotten.
             </p>
             <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-              technically i&apos;m an ML graduate too. from a very average
-              university :)
+              i also have a graduate degree in machine learning, from a very
+              average university :)
             </p>
           </div>
 
@@ -238,27 +237,27 @@ export default function Home() {
 
           <div className="flex flex-col gap-10 lg:gap-12">
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d] underline">some lore</p>
+              <p className="text-[#17191d] underline">a little background</p>
               <div className="flex flex-col gap-3 text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
                 <p>
-                  i graduated, got my first swe job at payy.link, and then got
-                  laid off 9 months later.
+                  after graduating, i started my first software engineering role
+                  at payy.link, then got laid off nine months later.
                 </p>
                 <p>
-                  naturally, i spent my severance travelling around asia because
+                  naturally, i used my severance to travel around Asia — because
                   why not?
                 </p>
-                <p>somehow i never really stopped travelling.</p>
-                <p>but i&apos;m back to building. a lot.</p>
+                <p>somehow, i never really stopped travelling.</p>
+                <p>but i&apos;m back to building — a lot.</p>
                 <p>
-                  these days i&apos;d rather bet on myself, so i&apos;m working
-                  on a bunch of things of my own.
+                  these days, i&apos;d rather bet on myself, so i&apos;m building a
+                  few things of my own.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d] underline">currently cooking</p>
+              <p className="text-[#17191d] underline">currently building</p>
               <ul className="flex list-none flex-col gap-4 p-0">
                 {COOKING.map((item) => (
                   <li key={item.title}>
@@ -269,41 +268,41 @@ export default function Home() {
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d] underline">things that escaped stealth</p>
+              <p className="text-[#17191d] underline">projects out in the world</p>
               <p className="px-4 flex flex-col text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
                 <a href="https://macbg.cool"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; macbg.cool</span></a>
                 <a href="https://detach.run"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; detach.run</span></a>
                 <a href="https://payy.link"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; payy.link</span></a>
                 <a href="https://github.com/govijr/react-native-rs"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; react-native-rs</span></a>
-                <a href="https://github.com/govijr/DynamicNotch-MacOS"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; dynamic notch lib</span></a>
-                <a href="https://github.com/govijr/Computeflow-ASLB"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; computeflow aslb</span></a>
+                <a href="https://github.com/govijr/DynamicNotch-MacOS"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; dynamic notch library</span></a>
+                <a href="https://github.com/govijr/Computeflow-ASLB"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; computeflow ASLB</span></a>
                 <a href="https://github.com/govijr/Ignite"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; ignite</span></a>
-                <a href="https://github.com/govijr/Simple-Neural-Networks"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; snn</span></a>
-                <a href="https://github.com/govijr/"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; a bunch or more ...</span></a>
+                <a href="https://github.com/govijr/Simple-Neural-Networks"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; simple neural networks</span></a>
+                <a href="https://github.com/govijr/"><span><CategoryDot category="gallery"/> &nbsp;&nbsp; and a few more ...</span></a>
               </p>
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d] underline">i&apos;ve built with</p>
+              <p className="text-[#17191d] underline">technologies i&apos;ve worked with</p>
               <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-                rust · c++ · python · pytorch · react · typescript · react
-                native · swift · swiftui · postgres · and whatever else the
-                project needed
+                Rust · C++ · Python · PyTorch · React · TypeScript · React
+                Native · Swift · SwiftUI · Postgres · and whatever else each
+                project required
               </p>
               <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-                i don&apos;t particularly care what the stack is. i just like
-                figuring out how things work and shipping them.
+                i don&apos;t care too much about the stack. i like understanding
+                how things work and shipping them.
               </p>
             </div>
 
             <div className="flex flex-col gap-4">
-              <p className="text-[#17191d] underline">pay me to build something</p>
+              <p className="text-[#17191d] underline">let&apos;s build something</p>
               <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-                despite everything above, i&apos;m occasionally available for
-                freelance work.
+                i&apos;m occasionally available for freelance work.
               </p>
               <p className="text-[17px] leading-relaxed text-[rgba(23,25,29,0.62)]">
-                if you have something interesting to build, say hi :)
+                if you have something interesting in mind, i&apos;d love to hear
+                about it.
               </p>
             </div>
           </div>

@@ -139,48 +139,51 @@ export default memo(function Orb({
             className={styles.mediaImage}
             draggable={false}
             loading={eager ? "eager" : "lazy"}
+            fetchPriority={eager ? "high" : "auto"}
             decoding="async"
             referrerPolicy="no-referrer"
             onError={hideBrokenImage}
           />
-          <div className={styles.chromatic} aria-hidden="true">
-            {/* Chromatic rim channels are masked to a thin edge band and sit
-              below the fold in the footer pile: always lazy, even when the
-              main image is eager. Same pixels, no LCP contention. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={src}
-              alt=""
-              className={`${styles.chromaticChannel} ${styles.chromaticR}`}
-              draggable={false}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={hideBrokenImage}
-            />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={src}
-              alt=""
-              className={`${styles.chromaticChannel} ${styles.chromaticB}`}
-              draggable={false}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={hideBrokenImage}
-            />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={src}
-              alt=""
-              className={`${styles.chromaticChannel} ${styles.chromaticG}`}
-              draggable={false}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={hideBrokenImage}
-            />
-          </div>
+          {tilt ? (
+            <div className={styles.chromatic} aria-hidden="true">
+              {/* Chromatic rim channels are masked to a thin edge band and sit
+                below the fold in the footer pile: always lazy, even when the
+                main image is eager. Same pixels, no LCP contention. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={src}
+                alt=""
+                className={`${styles.chromaticChannel} ${styles.chromaticR}`}
+                draggable={false}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={hideBrokenImage}
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={src}
+                alt=""
+                className={`${styles.chromaticChannel} ${styles.chromaticB}`}
+                draggable={false}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={hideBrokenImage}
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={src}
+                alt=""
+                className={`${styles.chromaticChannel} ${styles.chromaticG}`}
+                draggable={false}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={hideBrokenImage}
+              />
+            </div>
+          ) : null}
         </div>
 
         <div className={styles.glass} aria-hidden="true" />
