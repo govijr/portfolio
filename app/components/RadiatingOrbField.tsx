@@ -973,13 +973,20 @@ export default function RadiatingOrbField({
       }
     };
 
+    const stopFrame = () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+    };
+    let scheduleFrame: () => void = () => undefined;
+
     const animate = (now: number) => {
-      // Offscreen: hold the loop open but do no work, keeping lastTime fresh
-      // so resume has no delta jump. (Hidden tabs are already throttled by
-      // the browser; this covers the scrolled-past hero canvas.)
+      frameRef.current = null;
+      // Offscreen: pause completely. The visibility callbacks resume from a
+      // fresh timestamp, so returning to the hero cannot create a delta jump.
       if (!fieldVisible || document.hidden) {
         lastTime = now;
-        frameRef.current = requestAnimationFrame(animate);
         return;
       }
 
@@ -1073,11 +1080,26 @@ export default function RadiatingOrbField({
 
       renderParticles(time, frameCount % 2 === 0);
       if (!reducedMotion) {
-        frameRef.current = requestAnimationFrame(animate);
+        scheduleFrame();
       }
     };
 
+    scheduleFrame = () => {
+      if (frameRef.current !== null || document.hidden || !fieldVisible) return;
+      frameRef.current = requestAnimationFrame(animate);
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopFrame();
+        return;
+      }
+      lastTime = performance.now();
+      scheduleFrame();
+    };
+
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    document.addEventListener("visibilitychange", handleVisibility);
     field.dataset.cycles = "0";
     const fieldResizeObserver = typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(() => {
@@ -1089,21 +1111,25 @@ export default function RadiatingOrbField({
       ? new IntersectionObserver(
         (entries) => {
           fieldVisible = entries[0]?.isIntersecting ?? true;
+          if (fieldVisible) {
+            lastTime = performance.now();
+            scheduleFrame();
+          } else {
+            stopFrame();
+          }
         },
         { threshold: 0 },
       )
       : null;
     fieldVisibilityObserver?.observe(field);
-    frameRef.current = requestAnimationFrame(animate);
+    scheduleFrame();
 
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
+      document.removeEventListener("visibilitychange", handleVisibility);
       fieldResizeObserver?.disconnect();
       fieldVisibilityObserver?.disconnect();
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
+      stopFrame();
       // Preserve the last scene frame between active/drag states. The hero
       // shader uses it as its live environment while the bouquet is hidden;
       // a later active pass overwrites it on the next animation frame.

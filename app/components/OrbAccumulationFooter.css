@@ -17,8 +17,9 @@
   margin: 0;
   padding: 0;
   /* Placeholder before JS measures the pile and sets the exact height on
-   * mount — close to a typical pile height so pre-hydration paint is calm. */
-  min-height: 300px;
+   * mount. The extra clearance contains the existing rotated orb bounds
+   * without restoring the old 300px empty tail. */
+  min-height: 220px;
   overflow: hidden;
   isolation: isolate;
 }
@@ -46,8 +47,14 @@
   touch-action: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  will-change: transform;
+  /* Settled marbles are static; only promote a marble while it is moving. */
+  will-change: auto;
   transition: filter 180ms ease;
+}
+
+.pileOrb[data-motion="dragging"],
+.pileOrb[data-motion="flying"] {
+  will-change: transform;
 }
 
 .orbPlayground[data-ready="true"] .pileOrb {

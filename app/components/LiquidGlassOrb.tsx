@@ -1595,9 +1595,9 @@ export default function LiquidGlassOrb({
     >
       <div className={styles.atmosphere} aria-hidden="true" />
       <header className={styles.headline} aria-hidden={anchored}>
-        <h1 className="m-0 grid gap-[0.04em] text-xl sm:text-3xl tracking-tight font-semibold text-balance text-[#181a1e] 
-        max-[600px]:text-[clamp(34px,9.5vw,52px)]">
-          <span>I'm Govi <br/> Good to see you here :) </span>
+        <h1 className="m-0 grid gap-[0.04em] sm:text-3xl tracking-tight font-semibold text-balance text-[#181a1e] 
+        text-2xl">
+          <span>I'm Govi <br/> Good to see you :) </span>
         </h1>
       </header>
       <RadiatingOrbField

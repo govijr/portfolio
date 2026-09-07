@@ -35,6 +35,10 @@
   will-change: auto;
 }
 
+.orb[data-tilt="off"] .mediaImage {
+  will-change: auto;
+}
+
 .orbFrame {
   position: absolute;
   inset: 0;
