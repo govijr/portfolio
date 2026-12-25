@@ -1,0 +1,667 @@
+@font-face {
+  font-family: Geist;
+  src: url('/fonts/geist.woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Exposure;
+  src: url('/fonts/exposure.woff2');
+  font-display: swap;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100svh;
+  background: radial-gradient(ellipse, #acd7ff, #70aaff);
+  color: #062658;
+  font:
+    350 16px/1.42 Geist,
+    Arial,
+    sans-serif;
+  letter-spacing: -0.025em;
+}
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+main {
+  position: relative;
+  width: min(594px, 90vw);
+  margin: auto;
+  padding: clamp(98px, 18vh, 168px) 0 64px;
+}
+header {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 5px 16px;
+  align-items: baseline;
+}
+header span {
+  text-align: right;
+  opacity: 0.6;
+}
+h1,
+.reply {
+  font:
+    400 28px/1.2 Exposure,
+    serif;
+  letter-spacing: -0.035em;
+  margin: 0;
+}
+article {
+  margin: 54px 0 0 90px;
+}
+p {
+  margin: 0 0 1.55em;
+}
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.reply {
+  position: fixed;
+  right: 3vw;
+  top: 24px;
+  border-radius: 30px;
+  background: #e3f4ff60;
+  padding: 5px 15px 7px;
+  font-size: 21px;
+  text-decoration: none;
+}
+.reply:hover {
+  background: #e3f4ff99;
+}
+.live main {
+  opacity: 0;
+}
+@media (max-width: 650px) {
+  body {
+    font-size: 15px;
+  }
+  main {
+    width: 88vw;
+    padding: 86px 0 30px;
+  }
+  header {
+    grid-template-columns: auto 1fr;
+    gap: 6px 10px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  article {
+    margin: 36px 0 0;
+  }
+  .reply {
+    right: 6vw;
+    top: 20px;
+  }
+}
+h1 {
+  text-wrap: balance;
+}
+body {
+  position: relative;
+}
+.surface {
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.toy {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  aspect-ratio: 1;
+  will-change: transform;
+}
+.toy > * {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: scale 0.25s;
+  display: block;
+}
+.toy img {
+  object-fit: contain;
+  filter: drop-shadow(0 2px 1px #135f9f77) drop-shadow(6px 12px 5px #14379355);
+}
+.submerged .toy img {
+  visibility: hidden;
+}
+.toy[data-kind='top'] img {
+  clip-path: inset(0 0 50%);
+  translate: 0 25%;
+}
+.toy[data-kind='bottom'] img {
+  clip-path: inset(50% 0 0);
+  translate: 0 -25%;
+}
+.toy:hover > * {
+  scale: 1.06;
+}
+.toy.held {
+  cursor: grabbing;
+  z-index: 2;
+}
+.toy.held > * {
+  scale: 1.09;
+}
+.bubble {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 29% 22%, #fffe 0 6%, transparent 15%),
+    radial-gradient(
+      circle at 45% 42%,
+      #abcfff11 38%,
+      #e7ffff96 61%,
+      #307ae070 68%,
+      #fff9 71%
+    );
+  box-shadow:
+    inset 1px 1px 2px white,
+    0 3px 5px #1457c04d;
+}
+.spray,
+.wave {
+  position: fixed;
+  pointer-events: none;
+  translate: -50% -50%;
+  z-index: 4;
+  width: 9px;
+  height: 9px;
+}
+.wave {
+  width: 98px;
+  height: 98px;
+  border: 1px solid #fff9;
+  border-radius: 50%;
+  box-shadow:
+    0 2px 4px #387cd24d,
+    inset 0 2px 4px #387cd24d;
+}
+.reply {
+  z-index: 3;
+  transition:
+    transform 0.35s,
+    background 0.35s,
+    box-shadow 0.35s;
+}
+.reply:hover,
+.reply:focus-visible {
+  transform: rotate(-5deg) translateY(-3px);
+  background: #fff9;
+  box-shadow: 0 7px 16px #2856b833;
+}
+@media (max-width: 880px) {
+  body {
+    padding-bottom: 90px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toy > *,
+  .reply {
+    transition: none;
+  }
+  .reply:hover {
+    transform: none;
+  }
+}
+.toy[data-kind='bubble']::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+html:has(.depth[open]) {
+  overflow: hidden;
+}
+.depth {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  background: #8dbbff;
+  color: #edffff;
+}
+.depth::backdrop {
+  background: transparent;
+}
+.depth canvas {
+  pointer-events: auto;
+}
+.depth button {
+  position: absolute;
+  border: 1px solid #b6ffff4a;
+  border-radius: 30px;
+  padding: 6px 16px 8px;
+  font:
+    400 21px/1.2 Exposure,
+    serif;
+  letter-spacing: -0.035em;
+  cursor: pointer;
+  color: inherit;
+  background: #002b4080;
+  top: max(18px, env(safe-area-inset-top));
+}
+.depth button:hover {
+  background: #003549aa;
+}
+.depth .up {
+  right: 3vw;
+}
+.depth .back {
+  left: 3vw;
+}
+.depth .monitor,
+.depth .monitor:hover,
+.depth section {
+  position: absolute;
+  translate: -50% -50%;
+  aspect-ratio: 1.35;
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 5%;
+}
+.depth section {
+  box-sizing: border-box;
+  padding: min(4vw, 5vh);
+  font:
+    500 clamp(14px, min(2.7vw, 3.13vh), 26px)/1.35 ui-monospace,
+    monospace;
+  color: #96ffbd;
+  text-shadow: 0 0 8px #3cfb92ad;
+  background: radial-gradient(ellipse, #07332c, #001012);
+  cursor: text;
+}
+.depth section:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.depth section::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(#0000 0 2px, #0003 2px 3px);
+  border-radius: inherit;
+}
+.depth section div {
+  flex: 1;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: none;
+}
+.depth figure {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #050b14;
+  cursor: pointer;
+}
+.depth figure img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.depth figure .glow {
+  object-fit: cover;
+  scale: 1.15;
+  filter: blur(18px) brightness(0.5);
+}
+.depth .party:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+}
+.depth .party img {
+  position: static;
+  flex: 1 0 25%;
+  width: 25%;
+  height: 50%;
+  object-fit: cover;
+}
+.depth figcaption {
+  position: absolute;
+  inset: auto 0 5%;
+  text-align: center;
+  font-size: 0.75em;
+  color: #fff;
+  text-shadow: 0 0 6px #000, 0 0 3px #000;
+}
+.depth section :is(span, a) {
+  display: block;
+}
+.depth section label {
+  display: flex;
+  gap: 0.55em;
+}
+.depth input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  outline: none;
+  padding: 0;
+  text-shadow: inherit;
+  font-size: max(16px, 1em);
+}
+.depth:not(.keyboard) button:focus {
+  outline: none;
+}
+.depth.keyboard button:focus {
+  outline: 2px solid #a1ffdd;
+  outline-offset: 3px;
+}
+.depth canvas,
+.depth .monitor,
+.stick {
+  touch-action: none;
+  user-select: none;
+}
+.depth canvas {
+  cursor: grab;
+}
+.depth canvas:active {
+  cursor: grabbing;
+}
+.depth .home {
+  left: 3vw;
+}
+.swim span {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  color: white;
+  background: #0b31718a;
+  border-radius: 30px;
+  padding: 8px 16px;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  text-align: center;
+  pointer-events: none;
+  animation: swim-hint 8s both;
+}
+@keyframes swim-hint {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8%,
+  80% {
+    opacity: 1;
+  }
+}
+.stick {
+  display: none;
+  position: absolute;
+  left: 24px;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  width: 94px;
+  height: 94px;
+  border: 1px solid #ffffff8c;
+  border-radius: 50%;
+  background: #14388840;
+}
+.stick::after {
+  content: '';
+  position: absolute;
+  inset: 29px;
+  border-radius: 50%;
+  background: #ffffffa3;
+  translate: var(--offset, 0 0);
+  pointer-events: none;
+}
+@media (any-pointer: coarse), (max-width: 650px) {
+  .stick {
+    display: block;
+  }
+  .swim span {
+    left: auto;
+    right: 16px;
+    max-width: 48%;
+    translate: none;
+  }
+}
+
+/* The switch between the pool, snow and desert. */
+.places {
+  position: fixed;
+  left: 3vw;
+  top: 24px;
+  z-index: 3;
+  display: flex;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 30px;
+  background: #e3f4ff60;
+  font:
+    400 18px/1.2 Exposure,
+    serif;
+  letter-spacing: -0.035em;
+}
+.places legend,
+.places input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.places label {
+  position: relative;
+  padding: 5px 13px 7px;
+  border-radius: 30px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.3s;
+}
+.places label:hover {
+  background: #ffffff40;
+}
+.places label:has(:checked) {
+  background: #ffffffb0;
+}
+.places label:has(:focus-visible) {
+  outline: 2px solid;
+  outline-offset: 1px;
+}
+@media (max-width: 880px) {
+  /* The bottom middle toy gives up its place on small screens. */
+  .places {
+    left: 50%;
+    top: auto;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    translate: -50% 0;
+    backdrop-filter: blur(8px);
+  }
+}
+
+body {
+  transition: color 0.8s;
+}
+[data-place='snow'] body {
+  background: linear-gradient(135deg, #f4f5fa, #cfdcf3);
+  color: #122146;
+}
+[data-place='desert'] body {
+  background: linear-gradient(135deg, #f0b983, #d7955b);
+  color: #431608;
+}
+[data-place='snow'] :is(.places, .reply) {
+  background: #ffffff8c;
+  box-shadow: 0 2px 10px #5273b32e;
+}
+[data-place='snow'] .places label:has(:checked) {
+  background: #fff;
+}
+[data-place='desert'] :is(.places, .reply) {
+  background: #ffe6c78c;
+}
+[data-place='desert'] .places label:has(:checked) {
+  background: #fff1dfd9;
+}
+[data-place]:not([data-place='pool']) .reply:is(:hover, :focus-visible) {
+  background: #fff;
+}
+.toy[data-kind='mitten-left'] img {
+  transform: scaleX(-1);
+}
+[data-place='snow'] .toy img {
+  filter: drop-shadow(5px 7px 5px #3f64a666);
+}
+[data-place='desert'] .toy img {
+  filter: drop-shadow(6px 8px 4px #6b2c1677);
+}
+/* Bubbles turn into snowballs and pebbles. */
+[data-place='snow'] .bubble {
+  background: radial-gradient(circle at 32% 28%, #fff 35%, #c3d4f3 90%);
+  box-shadow: 3px 4px 4px #4767a866;
+}
+[data-place='desert'] .bubble {
+  border-radius: 58% 42% 47% 53% / 50% 56% 44% 50%;
+  background: radial-gradient(circle at 32% 28%, #e8c3a0, #a26f50 85%);
+  box-shadow: 3px 4px 3px #6b2c1688;
+}
+[data-place='snow'] .spray,
+[data-place='desert'] .spray {
+  width: 6px;
+  height: 6px;
+  box-shadow: none;
+}
+[data-place='desert'] .spray {
+  width: 4px;
+  height: 4px;
+  background: #b8713f;
+}
+[data-place]:not([data-place='pool']) .wave {
+  display: none;
+}
+[data-place='desert'] header span {
+  opacity: 0.75;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  padding: 3px 0;
+}
+li span {
+  margin-left: 0.4em;
+  opacity: 0.7;
+}
+
+/* Night. The button shows where a press will take you. */
+.places button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 30px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.3s;
+}
+.places button:hover {
+  background: #ffffff40;
+}
+.places button:focus-visible {
+  outline: 2px solid;
+  outline-offset: 1px;
+}
+.places svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-sky='night'] .moon,
+:root:not([data-sky='night']) .sun {
+  display: none;
+}
+@media (max-width: 880px) {
+  .places label {
+    padding-inline: 10px;
+  }
+  .places button {
+    width: 32px;
+  }
+}
+:root[data-sky='night'] {
+  color-scheme: dark;
+}
+:root[data-sky='night'] body {
+  background: radial-gradient(ellipse, #0a2f63, #04163c);
+  color: #dcefff;
+}
+:root[data-sky='night'][data-place='snow'] body {
+  background: linear-gradient(135deg, #33466f, #18233f);
+  color: #e6f0ff;
+}
+:root[data-sky='night'][data-place='desert'] body {
+  background: linear-gradient(135deg, #38334a, #1e1a29);
+  color: #ffecd2;
+}
+:root[data-sky='night'] :is(.places, .reply) {
+  background: #0a1a3a80;
+  box-shadow: 0 0 0 1px #ffffff1f;
+}
+:root[data-sky='night'][data-place='desert'] :is(.places, .reply) {
+  background: #1c162680;
+}
+:root[data-sky='night'] .places label:has(:checked) {
+  background: #ffffff2e;
+}
+:root[data-sky='night'] :is(.places label, .places button):hover {
+  background: #ffffff1f;
+}
+:root[data-sky='night'] .reply:is(:hover, :focus-visible) {
+  background: #ffffff2e;
+}
+:root[data-sky='night'][data-place='snow'] .bubble {
+  background: radial-gradient(circle at 32% 28%, #cfe0ff 35%, #7f97cc 90%);
+}
+:root[data-sky='night'] .bubble {
+  filter: brightness(0.55);
+}
+:root[data-sky='night'] .toy img {
+  filter: brightness(0.55) drop-shadow(5px 8px 5px #0008);
+}
+:root[data-sky='night'] .depth {
+  background: #041441;
+}

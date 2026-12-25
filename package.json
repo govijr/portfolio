@@ -1,48 +1,19 @@
 {
-  "name": "portfolio",
-  "version": "0.1.0",
+  "name": "govi-portfolio",
   "private": true,
-  "workspaces": [
-    "packages/*"
-  ],
+  "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
-  },
-  "dependencies": {
-    "@opennextjs/cloudflare": "^1.20.18",
-    "@portfolio/spectral-glass": "workspace:*",
-    "next": "16.4.6",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "vgpu": "^0.3.1"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "standalone": "bun run build && vite build --mode standalone && node scripts/standalone.mjs"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@webgpu/types": "^0.1.49",
-    "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "tailwindcss": "^4",
-    "typescript": "^5",
-    "wrangler": "^4.166.0"
+    "@types/three": "^0.187.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
   },
-  "packageManager": "bun@1.2.21",
-  "ignoreScripts": [
-    "sharp",
-    "unrs-resolver"
-  ],
-  "trustedDependencies": [
-    "sharp",
-    "unrs-resolver",
-    "esbuild",
-    "workerd"
-  ]
+  "dependencies": {
+    "three": "^0.187.0"
+  }
 }
